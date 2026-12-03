@@ -966,7 +966,7 @@
     giggle: function () { for (var i = 0; i < 4; i++) tone(820 + i * 90, 1150 + i * 90, 0.07, 0.1, 'triangle', i * 0.085); },   // it tickles
     blink: function () { tone(1900, 1300, 0.03, 0.025); },
     yawn: function () { hiss(700, 1300, 0.7, 0.05, 1); tone(210, 400, 0.8, 0.13, 'sine', 0.15); tone(400, 150, 1.3, 0.13, 'sine', 0.9, 5); },   // breath in, "aaa-ooh"
-    germPop: function () { tone(700, 1900, 0.07, 0.12); hiss(2000, 5000, 0.05, 0.06, 1); },                   // "pip!"
+    germPop: function () { zfx('pop'); zfx('squeal'); },                   // "pip!"
     eyeGag: function (k) {
       if (k === 0) tone(720, 250, 0.6, 0.1, 'triangle', 0, 7);                                                // cross-eyed: a wobbly slide down
       else if (k === 1) tone(250, 1150, 1.35, 0.08, 'sine', 0, 10);                                           // spin: a rising whirl
@@ -1242,7 +1242,7 @@
     // home screen, before the morning routine: every few seconds a big sleepy yawn
     if (screen === 'home' && !brushing && gait === 0 && jumpT < 0) {
       yawnClock -= dt;
-      if (yawnClock <= 0 && yawnT < 0) { yawnT = 0; yawnClock = 7 + Math.random() * 4; SFX.yawn(); }
+      if (yawnClock <= 0 && yawnT < 0) { yawnT = 0; yawnClock = 7 + Math.random() * 4; zfx('yawn'); }
     } else { yawnT = -1; yawnClock = 1.2; }
     yawn = 0;
     if (yawnT >= 0) { yawnT += dt / 2.8; yawn = smooth(0, 0.35, yawnT) * (1 - smooth(0.72, 1, yawnT)); if (yawnT >= 1) yawnT = -1; }
@@ -1266,7 +1266,7 @@
       var half = Math.floor(scrub / Math.PI);
       if (half !== sndScrub) { sndScrub = half; if (bE > 0.8 && !returning) SFX.scrub(BM.tongue); }
       if (bE > 0.8 && !returning) scrubGerms(brushMode, bq[0], bq[1], brushMode * 1000 + Math.floor(brushT / (BM.sweep + BACK)));
-      if (returning && !sndReturn && bE > 0.8) { if (BM.tongue) SFX.giggle(); else SFX.ding(); }
+      if (returning && !sndReturn && bE > 0.8) { if (BM.tongue) zfx('giggle'); else SFX.ding(); }
       sndReturn = returning;
     }
 
@@ -1589,13 +1589,13 @@
     if (st.dress) { dressPhase = st.key; dressT = 0; dressCue = 0; }
     if (st.wash) { washPhase = st.key; washT = 0; washCue = 0; }
     if (st.hair) { hairPhase = st.key; hairT = 0; hairCue = -1; }
-    if (i > 0) SFX.ding();
+    if (i > 0) zfx('sparkle');
     say(d.steps[st.key][1]);
   }
   function startSession(which) {
     if (typeof which === 'string') task = which;
     STEPS = TASKS[task]; TOTAL = STEPS.reduce(function (a, st) { return a + st.dur; }, 0);
-    audioInit(); paused = false; partyT = -1;
+    audioInit(); paused = false; partyT = -1; musT = 0; musN = 0; sillyT = 6; zfx('select');
     if (task === 'teeth') resetGerms();    // a fresh crowd of germs to scrub away
     else if (task === 'bed') { bedPhase = 'bedPrep'; bedT = 0; }
     else if (task === 'dress') { buildClothes(); dressPhase = 'dressPrep'; dressT = 0; dressCue = 0; }
@@ -1612,7 +1612,7 @@
     freshBadges = record(task, TOTAL);
     $('bigstars').innerHTML = STAR + STAR + STAR;
     show('done'); speak(T[lang].done[task]);
-    [523, 659, 784, 1047].forEach(function (f, i) { tone(f, f, 0.22, 0.16, 'triangle', i * 0.13); });   // ta-da!
+    zfx('fanfare');                          // ta-da!
     partyT = 0; confetti();
   }
   function confetti() {
@@ -2092,8 +2092,111 @@
     else { armPose.t[0] = armPose.t[1] = null; armPose.a[0] = armPose.a[1] = aUp; armPose.s[0] = armPose.s[1] = 1; }
   }
 
-  // a bouncy little tune under the brushing, quiet enough to hear the voice over it
-  var TUNE = [523, 0, 659, 784, 0, 659, 523, 0, 587, 0, 698, 880, 0, 698, 587, 0];
+  // ---------- Cartoon voice, silly sounds and the brushing tune ----------
+  // A second little sound kit: a formant "voice" (sawtooth through vowel filters), a pocketful of silly
+  // noises, and a tune with bass, drum and melody. It has its own reverb and runs beside the effects above.
+  var zx = null, VOX = { f: 300, k: 1.15 }, VOXGAIN = 3;
+  function zInit() {
+    if (zx || !ac) return;
+    try {
+      var comp = ac.createDynamicsCompressor(), out = ac.createGain(), rev = ac.createConvolver(), rg = ac.createGain(), fx = ac.createGain(), mus = ac.createGain(), ms = ac.createGain();
+      comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.18;
+      out.gain.value = 0.7; out.connect(comp); comp.connect(ac.destination);
+      var len = Math.floor(ac.sampleRate * 1.3), ir = ac.createBuffer(2, len, ac.sampleRate);
+      for (var c = 0; c < 2; c++) { var d = ir.getChannelData(c); for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+      rev.buffer = ir; rg.gain.value = 0.16; rev.connect(rg); rg.connect(out);
+      fx.connect(out); fx.connect(rev);
+      mus.gain.value = 0.5; mus.connect(out); ms.gain.value = 0.4; mus.connect(ms); ms.connect(rev);
+      zx = { fx: fx, mus: mus };
+    } catch (e) { zx = null; }
+  }
+  function zReady() { if (!audioOk()) return false; zInit(); return !!zx; }
+  function mf(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function zOsc(type, f, t, dur, vol, dest, f2) {
+    var o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest || zx.fx); o.start(t); o.stop(t + dur + 0.05); return o;
+  }
+  function zNoise(t, dur, vol, type, freq, q, dest, f2) {
+    var n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = noiseBuf; n.loop = true; f.type = type; f.frequency.setValueAtTime(freq, t);
+    if (f2) f.frequency.exponentialRampToValueAtTime(f2, t + dur); f.Q.value = q || 1;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.03, dur * 0.3)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    n.connect(f); f.connect(g); g.connect(dest || zx.fx); n.start(t, Math.random() * 0.5); n.stop(t + dur + 0.05);
+  }
+  function pluck(m, t, vol, dest) { var f = mf(m); zOsc('sine', f, t, 0.34, vol, dest); zOsc('sine', f * 4, t, 0.06, vol * 0.3, dest); }
+  var VOW = { a: [850, 1300, 2700], o: [480, 880, 2500], u: [330, 750, 2300], i: [290, 2300, 3100], e: [500, 1850, 2600] };
+  function vox(t, v, dur, m0, m1, vol, trem) {
+    var f0 = VOX.f * m0, f1 = VOX.f * (m1 || m0); vol = (vol || 0.5) * VOXGAIN;
+    var o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    var vib = ac.createOscillator(), vg = ac.createGain(); vib.frequency.value = 6.5; vg.gain.value = f0 * 0.025; vib.connect(vg); vg.connect(o.frequency);
+    var g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.035, dur * 0.3)); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    VOW[v].forEach(function (F, i) { var b = ac.createBiquadFilter(), fg = ac.createGain(); b.type = 'bandpass'; b.frequency.value = F * VOX.k; b.Q.value = 7; fg.gain.value = [1, 0.7, 0.3][i]; o.connect(b); b.connect(fg); fg.connect(g); });
+    var out = g;
+    if (trem) { var tr = ac.createOscillator(), tg = ac.createGain(), m = ac.createGain(); m.gain.value = 0.5; tr.frequency.value = trem; tg.gain.value = 0.5; tr.connect(tg); tg.connect(m.gain); g.connect(m); out = m; tr.start(t); tr.stop(t + dur + 0.05); }
+    out.connect(zx.fx); o.start(t); vib.start(t); o.stop(t + dur + 0.05); vib.stop(t + dur + 0.05);
+  }
+  var ZS = {
+    select: function (t) { vox(t, 'a', 0.15, 1, 1.25); vox(t + 0.16, 'i', 0.24, 1.5, 1.35); },
+    aah: function (t) { vox(t, 'a', 0.8, 0.9, 1.2, 0.55); },
+    yawn: function (t) { zNoise(t, 0.6, 0.12, 'bandpass', 700, 1, null, 1400); vox(t + 0.25, 'a', 0.85, 0.85, 1.25, 0.4); vox(t + 1.05, 'o', 1.1, 1.25, 0.6, 0.4); },
+    lala: function (t) { [1, 1.25, 1.5].forEach(function (m, i) { vox(t + i * 0.17, 'a', 0.15, m, m, 0.45); }); },
+    whee: function (t) { vox(t, 'i', 0.3, 1, 2, 0.45); vox(t + 0.3, 'i', 0.35, 2, 1.1, 0.45); },
+    giggle: function (t) { for (var i = 0; i < 5; i++) { zNoise(t + i * 0.12, 0.04, 0.15, 'highpass', 3000); vox(t + i * 0.12 + 0.02, 'i', 0.09, 1.9 - i * 0.13, 1.7 - i * 0.13, 0.45); } },
+    bleh: function (t) { vox(t, 'e', 0.8, 1.1, 0.8, 0.6, 11); },
+    buzz: function (t) { vox(t, 'u', 0.65, 0.8, 0.85, 0.6, 26); zNoise(t, 0.65, 0.05, 'bandpass', 5200, 2); },
+    gargle: function (t) { vox(t, 'o', 1, 0.9, 1, 0.45, 15); for (var i = 0; i < 6; i++) ZS.pop(t + 0.1 + i * 0.14 + Math.random() * 0.05, 0.5); },
+    choo: function (t) { for (var i = 0; i < 3; i++) zNoise(t + i * 0.16, 0.11, 0.9, 'bandpass', i % 2 ? 2400 : 3300, 1.4); },
+    raspberry: function (t) {
+      var d = 0.8, o = ac.createOscillator(), n = ac.createBufferSource(), nf = ac.createBiquadFilter(), f = ac.createBiquadFilter(), m = ac.createGain(), lf = ac.createOscillator(), lg = ac.createGain(), g = ac.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(60, t + d); f.type = 'lowpass'; f.frequency.value = 900;
+      n.buffer = noiseBuf; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = 1100; nf.Q.value = 0.8;
+      lf.type = 'square'; lf.frequency.setValueAtTime(32, t); lf.frequency.linearRampToValueAtTime(17, t + d); lg.gain.value = 0.5; m.gain.value = 0.5; lf.connect(lg); lg.connect(m.gain);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.03); g.gain.setValueAtTime(0.5, t + d * 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(f); f.connect(m); n.connect(nf); nf.connect(m); m.connect(g); g.connect(zx.fx); [o, n, lf].forEach(function (x) { x.start(t); x.stop(t + d + 0.05); });
+    },
+    boing: function (t) {
+      var o = zOsc('sine', 440, t, 0.75, 0.4, null, 120), l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 13; lg.gain.setValueAtTime(110, t); lg.gain.exponentialRampToValueAtTime(1, t + 0.75);
+      l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + 0.8);
+    },
+    pop: function (t, k) { zOsc('sine', 850 + Math.random() * 600, t, 0.1, 0.35 * (k || 1), null, 160); zNoise(t, 0.025, 0.1 * (k || 1), 'highpass', 3500); },
+    squeal: function (t) { zOsc('triangle', 1900, t, 0.2, 0.22, null, 700); },
+    sparkle: function (t) { [84, 88, 91, 96, 100, 103, 108].forEach(function (m, i) { zOsc('sine', mf(m), t + i * 0.045, 0.5, 0.08); }); },
+    fanfare: function (t) {
+      [[72, 0], [76, 0.13], [79, 0.26], [84, 0.39], [79, 0.6], [84, 0.73], [88, 0.73], [91, 0.73]].forEach(function (n) { pluck(n[0], t + n[1], 0.17); zOsc('triangle', mf(n[0]), t + n[1], 0.34, 0.06); });
+      ZS.sparkle(t + 0.95); vox(t + 1.1, 'a', 0.2, 1, 1.3, 0.35); vox(t + 1.32, 'i', 0.4, 1.6, 1.5, 0.35);
+    }
+  };
+  function zfx(name) { if (!zReady()) return; try { ZS[name](ac.currentTime + 0.01); } catch (e) {} }
+  function talking() { try { return !!(soundOn && window.speechSynthesis && window.speechSynthesis.speaking); } catch (e) { return false; } }
+  // the tune: 8 bars (128 steps, 15 s) per section, and the key climbs from section to section
+  var ROOTS = [48, 48, 53, 53, 55, 55, 48, 55], TR = [0, 0, 2, 2, 4, 4, 5, 5], MSTEP = 15 / 128;
+  var MEL = [[[72,0,76,0,79,0,76,0],[72,76,79,76,84,0,79,0],[77,0,81,0,84,0,81,0],[77,81,84,81,89,0,84,0],[79,0,83,0,86,0,83,0],[86,84,83,81,79,0,77,0],[76,0,79,0,84,0,79,76],[74,0,79,0,83,86,88,0]],
+             [[84,0,0,79,0,76,79,0],[84,0,83,84,0,79,0,0],[81,0,0,77,0,72,77,0],[81,0,79,81,0,84,0,0],[83,0,0,79,0,74,79,0],[86,0,84,83,0,79,0,0],[84,79,76,79,84,79,76,79],[79,0,83,0,86,0,0,0]]];
+  function musicStep(n, t) {
+    var z = Math.floor(n / 128) % 8, s = n % 128, bar = s >> 4, q = s & 15, tr = TR[z], root = ROOTS[bar] + tr, mu = zx.mus;
+    if (q % 8 === 0) zOsc('sine', 140, t, 0.15, 0.5, mu, 48);
+    if (q % 8 === 4) { zNoise(t, 0.06, 0.1, 'bandpass', 1900, 1.5, mu); [0, 4, 7].forEach(function (i) { zOsc('triangle', mf(root + 12 + i), t, 0.16, 0.07, mu); }); }
+    if (q % 4 === 2) zNoise(t, 0.035, 0.04, 'highpass', 7000, 0.7, mu);
+    if (q === 0 || q === 14) zOsc('triangle', mf(root), t, 0.24, 0.3, mu);
+    if (q === 8) zOsc('triangle', mf(root + 7), t, 0.24, 0.26, mu);
+    if (q % 2 === 0) { var m = MEL[z % 2][bar][q / 2]; if (m) pluck(m + tr, t, 0.22, mu); }
+  }
+  var musT = 0, musN = 0, sillyT = 5;
+  var SILLY = { teeth: ['buzz', 'lala', 'whee', 'choo', 'gargle', 'raspberry', 'giggle', 'aah'], tongue: ['giggle', 'bleh', 'giggle'],
+                wash: ['gargle', 'lala', 'whee', 'giggle', 'raspberry', 'boing'], other: ['lala', 'whee', 'boing', 'giggle', 'raspberry', 'aah'] };
+  function sessionSound(dt, st) {          // called every frame of a running job: keeps the tune going and drops in silly noises
+    musT += dt;
+    if (zReady()) {
+      if (musN * MSTEP < musT - 0.25) musN = Math.ceil(musT / MSTEP);
+      while (musN * MSTEP < musT + 0.12) { try { musicStep(musN, ac.currentTime + Math.max(0, musN * MSTEP - musT) + 0.02); } catch (e) {} musN++; }
+      zx.mus.gain.setTargetAtTime(talking() ? 0.14 : 0.5, ac.currentTime, 0.12);   // duck under the spoken instructions
+    }
+    sillyT -= dt;
+    if (sillyT <= 0) {
+      if (talking()) sillyT = 0.6;
+      else { var pool = SILLY[st.mode === 4 ? 'tongue' : task === 'teeth' ? 'teeth' : task === 'wash' ? 'wash' : 'other']; zfx(pool[Math.floor(Math.random() * pool.length)]); sillyT = 4.5 + Math.random() * 3.5; }
+    }
+  }
   function appTick(dt) {
     if (partyT >= 0) {                     // celebration: three happy jumps
       var before = partyT; partyT += dt;
@@ -2114,8 +2217,7 @@
     if (!cheered && st.mode >= 0 && st.dur >= 20 && stepT > st.dur * 0.55) { cheered = true; var ch = T[lang].cheer; say(ch[(stepI + stars) % ch.length]); }
     var sec = Math.ceil(left);
     if (sec !== lastSec) { lastSec = sec; if (sec <= 3 && sec >= 1) tone(880, 880, 0.08, 0.1, 'sine'); }   // 3, 2, 1
-    beatT += dt;
-    if (beatT >= 0.24) { beatT -= 0.24; var f = TUNE[beat++ % TUNE.length]; if (f) tone(f, f, 0.16, 0.03, 'triangle'); }
+    sessionSound(dt, st);
     if (left <= 0) { if (stepI + 1 < STEPS.length) enterStep(stepI + 1); else finish(); }
   }
 
@@ -2148,7 +2250,7 @@
   var tapAt = null;
   canvas.addEventListener('pointerdown', function (e) { tapAt = { x: e.clientX, y: e.clientY, t: Date.now() }; });
   canvas.addEventListener('pointerup', function (e) {
-    if (tapAt && Date.now() - tapAt.t < 300 && Math.abs(e.clientX - tapAt.x) + Math.abs(e.clientY - tapAt.y) < 12 && screen !== 'session') jump();
+    if (tapAt && Date.now() - tapAt.t < 300 && Math.abs(e.clientX - tapAt.x) + Math.abs(e.clientY - tapAt.y) < 12 && screen !== 'session') { if (jumpT < 0) { audioInit(); zfx(['whee', 'boing', 'giggle', 'lala'][Math.floor(Math.random() * 4)]); } jump(); }
     tapAt = null;
   });
   try { if (window.speechSynthesis) window.speechSynthesis.getVoices(); } catch (e) {}   // warm up the voice list
