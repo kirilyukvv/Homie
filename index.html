@@ -158,7 +158,7 @@
     <h2 id="stepname" class="sr"></h2>
     <p id="caption" class="sr" aria-live="polite"></p>
     <div class="row sr"><span id="clock">2:00</span><span id="count"></span></div>
-    <div class="row"><button class="ghost" id="pause" data-t="pause">Pause</button><button class="ghost" id="skip" data-t="skip">Next step</button></div>
+    <div class="row"><button class="ghost" id="quit" aria-label="Home" style="flex:none;width:52px;padding:0;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><button class="ghost" id="pause" data-t="pause">Pause</button><button class="ghost" id="skip" data-t="skip">Next step</button></div>
   </section>
 
   <section class="card" id="prog" hidden>
@@ -1589,6 +1589,7 @@
     $('lang-en').setAttribute('aria-pressed', lang === 'en'); $('lang-ru').setAttribute('aria-pressed', lang === 'ru');
     $('starcount').textContent = d.stars(stars);
     $('pause').textContent = paused ? d.resume : d.pause;
+    $('quit').setAttribute('aria-label', d.home);
     if (screen === 'session') { $('stepname').textContent = d.steps[STEPS[stepI].key][0]; $('caption').textContent = paused ? d.paused : d.steps[STEPS[stepI].key][1]; $('count').textContent = d.stepOf(stepI + 1, STEPS.length); }
     $('donetitle').textContent = d.doneTitle[task];
     if (screen === 'done') $('donetext').textContent = d.done[task];
@@ -2263,6 +2264,7 @@
   $('homebtn').addEventListener('click', function () { hush(); setBrushing(false); setTongue(false); show('home'); });
   $('starline').addEventListener('click', function () { show('progress'); });
   $('progback').addEventListener('click', function () { show('home'); });
+  $('quit').addEventListener('click', function () { hush(); paused = false; setBrushing(false); setTongue(false); show('home'); });
   $('skip').addEventListener('click', function () { if (paused) { paused = false; } if (stepI + 1 < STEPS.length) enterStep(stepI + 1); else finish(); paint(); });
   $('pause').addEventListener('click', function () {
     paused = !paused;
