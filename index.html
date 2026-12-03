@@ -935,6 +935,7 @@
     ding: function () { tone(1568, 1568, 0.14, 0.09); tone(2093, 2093, 0.3, 0.09, 'sine', 0.1); },            // sparkle at the end of a pass
     giggle: function () { for (var i = 0; i < 4; i++) tone(820 + i * 90, 1150 + i * 90, 0.07, 0.1, 'triangle', i * 0.085); },   // it tickles
     blink: function () { tone(1900, 1300, 0.03, 0.025); },
+    yawn: function () { hiss(700, 1300, 0.7, 0.05, 1); tone(210, 400, 0.8, 0.13, 'sine', 0.15); tone(400, 150, 1.3, 0.13, 'sine', 0.9, 5); },   // breath in, "aaa-ooh"
     germPop: function () { tone(700, 1900, 0.07, 0.12); hiss(2000, 5000, 0.05, 0.06, 1); },                   // "pip!"
     eyeGag: function (k) {
       if (k === 0) tone(720, 250, 0.6, 0.1, 'triangle', 0, 7);                                                // cross-eyed: a wobbly slide down
@@ -978,6 +979,7 @@
   var armPose = { on: 0, a: [0, 0], s: [1, 1], t: [null, null] };   // t: optional [x,y,z] for each hand to reach for
   var eyeShut = 0;                                // an outside routine can hold his eyes closed (soap!)   // a: forward swing in radians (pi/2 = straight ahead), s: stretch
   var gagT = -1, gagType = 0, gagClock = 4;
+  var yawnT = -1, yawnClock = 1.2, yawn = 0;      // sleepy yawns while he waits on the home screen
   var sndStep = true, sndPant = false, sndScrub = 0, sndReturn = false, sndTongue = false, sndLanded = true;
   function setBrushing(on, mode) {
     if (on && brushing && mode !== brushMode) brushB = Math.min(brushB, 0.35);   // switching rows: dip the arm, then come back up
@@ -1207,6 +1209,13 @@
       fist.position.x = BM.L / BRUSH_SIZE;
     }
     armMesh[1].scale.y = 1 + (BM.R / ARM_REACH - 1) * bE;      // stretch out to the planned reach, back to normal after
+    // home screen, before the morning routine: every few seconds a big sleepy yawn
+    if (screen === 'home' && !brushing && gait === 0 && jumpT < 0) {
+      yawnClock -= dt;
+      if (yawnClock <= 0 && yawnT < 0) { yawnT = 0; yawnClock = 7 + Math.random() * 4; SFX.yawn(); }
+    } else { yawnT = -1; yawnClock = 1.2; }
+    yawn = 0;
+    if (yawnT >= 0) { yawnT += dt / 2.8; yawn = smooth(0, 0.35, yawnT) * (1 - smooth(0.72, 1, yawnT)); if (yawnT >= 1) yawnT = -1; }
     // an outside routine (making the bed, in the app) can take over both arms: forward angle and stretch
     if (armPose.on > 0.001) {
       for (var ai = 0; ai < 2; ai++) {
@@ -1221,6 +1230,7 @@
         armMesh[ai].scale.y = (ai === 1 ? armMesh[1].scale.y : 1) * (1 + (armStretch - 1) * armPose.on);
       }
     } else armMesh[0].scale.y = 1;
+    if (yawn > 0) { arms[0].rotation.x -= 2.7 * yawn; arms[1].rotation.x -= 2.35 * yawn; }   // arms stretch up overhead
     if (bE > 0.002) {
       // sounds: a "ch" on every half scrub, a sparkle when a pass ends, giggles when the tongue is tickled
       var half = Math.floor(scrub / Math.PI);
@@ -1243,7 +1253,7 @@
     monster.position.z += dt * A * A * (2 * STEP * W / Math.PI) * (1 + 0.3 * r);
     monster.rotation.z = -0.035 * sL * A * (1 - 0.4 * r) + 0.014 * Math.sin(t * 46) * wince;
     monster.rotation.y = -0.07 * cL * A * (1 + 0.5 * r) + extraYaw;
-    monster.rotation.x = (0.03 + 0.14 * r) * A;
+    monster.rotation.x = (0.03 + 0.14 * r) * A - 0.09 * yawn;      // leaning back into the yawn
     var mz = monster.position.z;
     target.z = mz;
     key.position.z = 6 + mz; key.target.position.z = mz;
@@ -1253,7 +1263,7 @@
     // breathing + squash and stretch, keeping the feet planted while the body scales
     var br = Math.sin(t * 1.8);
     var pantB = runF * 0.6 * Math.sin(t * 2 * Math.PI * 1.7 + 0.6);
-    var sy = (1 + br * 0.012 * (1 - runF) - pantB * 0.006) * (1 - sqS), sxz = (1 - br * 0.006 * (1 - runF) + pantB * 0.014) * (1 + sqS * 0.6);
+    var sy = (1 + br * 0.012 * (1 - runF) - pantB * 0.006) * (1 - sqS) * (1 + 0.035 * yawn), sxz = (1 - br * 0.006 * (1 - runF) + pantB * 0.014) * (1 + sqS * 0.6);
     monster.scale.set(sxz, sy, sxz);
     monster.position.y = -FOOT_Y * sy + bob + jy;
     // tongue in / out: a springy slurp back to its root inside the mouth
@@ -1262,6 +1272,7 @@
     // gentle panting on the run; in the air the mouth drops open a little wider than its normal shape
     var mouthC = runF * (0.5 + 0.045 * pant) * (1 - legJ.w) - 0.2 * legJ.w;
     mouthC = mouthC * (1 - bE) + BM.open * bE;  // brushing: mouth held open (wider for the back of the teeth)
+    mouthC -= 0.36 * yawn;                      // yawning: jaw drops wide
     walkU.uMouth.value = mouthC;
     teeth.forEach(function (o) { o.m.position.y = o.y - (o.y - MOUTH_Y) * mouthC; });
     tongueRoot.position.y = 0.03 - (0.03 - MOUTH_Y) * mouthC - 0.035 * runF;
@@ -1303,7 +1314,7 @@
     }
     // eye gags: every so often, at random, the pupils do something silly with a noise to match
     gagClock -= dt;
-    if (gagClock <= 0 && gagT < 0 && wince < 0.05 && blinkP < 0) {
+    if (gagClock <= 0 && gagT < 0 && wince < 0.05 && blinkP < 0 && yawn <= 0) {
       gagT = 0; gagType = Math.floor(Math.random() * 4); gagClock = 5 + Math.random() * 7;
       SFX.eyeGag(gagType);
     }
@@ -1327,7 +1338,7 @@
         e.pivot.rotation.x = e.pivot.rotation.x * (1 - gagG) + gax * gagG;
         e.pivot.rotation.y = e.pivot.rotation.y * (1 - gagG) + gay * gagG;
       }
-      e.lid.rotation.x = -Math.PI / 2 + Math.max(blink, 0.37 * frown, 0.86 * wince, 0.9 * eyeShut) * Math.PI;   // squeezed nearly shut in a wince
+      e.lid.rotation.x = -Math.PI / 2 + Math.max(blink, 0.37 * frown, 0.86 * wince, 0.9 * eyeShut, 0.84 * yawn) * Math.PI;   // squeezed nearly shut in a wince
       e.lid.rotation.z = e.s * 0.42 * Math.max(frown, wince) * (1 - blink);
     });
 
