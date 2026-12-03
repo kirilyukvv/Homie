@@ -68,8 +68,10 @@
   .go.fifth:active { box-shadow: 0 1px 0 #8f6be6; }
   #home { gap: 10px; }
   #home p { display: none; }   /* five jobs: the buttons say it all, and Zubby needs the room */
-  #jobs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; padding-bottom: 5px; }
-  #jobs .go { font-size: 15px; line-height: 1.25; padding: 12px 10px; min-height: 58px; }
+  #jobs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px 10px; padding-bottom: 5px; }
+  #jobs .go { grid-column: span 2; font-size: 40px; line-height: 1; padding: 8px; min-height: 76px; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+  #jobs .go.fourth, #jobs .go.fifth { grid-column: span 3; }
+  #jobs .go span { display: grid; place-items: center; width: 60px; height: 60px; margin: 0 auto; border-radius: 50%; background: rgba(255,255,255,.88); font-size: 36px; }   /* white plate: the icon reads on any button colour */
   .go { font-size: 18px; padding: 15px 18px; min-height: 56px; }
   .ghost { font: 800 16px var(--body); color: var(--ink); background: var(--wall); border: 0; border-radius: 16px; padding: 12px 16px; min-height: 48px; cursor: pointer; flex: 1; }
   .ghost:active { background: var(--grout); }
@@ -143,11 +145,11 @@
     <h1 data-t="title">Morning with Zubby</h1>
     <p data-t="lead">Pick a job and copy Zubby.</p>
     <div id="jobs">
-      <button class="go" id="start" data-t="start">Brush teeth</button>
-      <button class="go alt" id="startbed" data-t="startBed">Make the bed</button>
-      <button class="go third" id="startdress" data-t="startDress">Get dressed</button>
-      <button class="go fourth" id="startwash" data-t="startWash">Wash face</button>
-      <button class="go fifth" id="starthair" data-t="startHair">Comb hair</button>
+      <button class="go" id="start" data-label="start"><span aria-hidden="true">🪥</span></button>
+      <button class="go alt" id="startbed" data-label="startBed"><span aria-hidden="true">🛏️</span></button>
+      <button class="go third" id="startdress" data-label="startDress"><span aria-hidden="true">👕</span></button>
+      <button class="go fourth" id="startwash" data-label="startWash"><span aria-hidden="true">💧</span></button>
+      <button class="go fifth" id="starthair" data-label="startHair"><span aria-hidden="true">💇</span></button>
     </div>
     <button id="starline"><svg class="star" viewBox="0 0 24 24"><path fill="#ffb800" d="M12 1.8l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.6 5.7 21.2l1.5-7.1L1.800 9.2 9 8.400z"/></svg><span id="starcount"></span><span class="more" data-t="progBtn">Progress ›</span></button>
   </section>
@@ -1586,6 +1588,8 @@
     var d = T[lang], nodes = document.querySelectorAll('[data-t]');
     for (var i = 0; i < nodes.length; i++) nodes[i].textContent = d[nodes[i].getAttribute('data-t')];
     document.documentElement.lang = lang;
+    var labs = document.querySelectorAll('[data-label]');   // icon buttons: the words stay as the accessible name
+    for (i = 0; i < labs.length; i++) { var lt = d[labs[i].getAttribute('data-label')]; labs[i].setAttribute('aria-label', lt); labs[i].title = lt; }
     $('lang-en').setAttribute('aria-pressed', lang === 'en'); $('lang-ru').setAttribute('aria-pressed', lang === 'ru');
     $('starcount').textContent = d.stars(stars);
     $('pause').textContent = paused ? d.resume : d.pause;
