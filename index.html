@@ -32,8 +32,6 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background-color: var(--wall);
-    background-image: linear-gradient(var(--grout) 2px, transparent 2px), linear-gradient(90deg, var(--grout) 2px, transparent 2px);
-    background-size: 72px 72px; background-position: -1px -1px;
     font-family: var(--body); color: var(--ink); -webkit-tap-highlight-color: transparent; }
   canvas#c { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
   #legacy { display: none; }
@@ -102,7 +100,7 @@
 <div id="legacy">
 <div id="hint"></div>
 <div id="bar">
-  <button id="walk">Walk</button><button id="run">Run</button><button id="jump">Jump</button><button id="tongue" class="on">Tongue</button>
+  <button id="walk">Walk</button><button id="run">Run</button><button id="jump">Jump</button><button id="tongue">Tongue</button>
   <button data-brush="0"></button><button data-brush="1"></button><button data-brush="2"></button><button data-brush="3"></button><button data-brush="4"></button>
   <button id="demo">Demo</button><button id="sound" class="on">Sound</button>
 </div>
@@ -971,7 +969,7 @@
   var runBtn = document.getElementById('run'), jumpBtn = document.getElementById('jump');
   var gait = 0, walkAmt = 0, runAmt = 0, phase = 0;   // gait: 0 stand, 1 walk, 2 run
   var jumpT = -1, sqS = 0, armJS = 0, legJ = { w: 0, zL: 0, zR: 0, lL: 0, lR: 0 };
-  var tongueBtn = document.getElementById('tongue'), tongueOut = true, tongueAmt = 1, tongueVel = 0;
+  var tongueBtn = document.getElementById('tongue'), tongueOut = false, tongueAmt = 0, tongueVel = 0;
   var gaze = { x: 0, y: 0 }, gazeClock = 1, blinkClock = 2, blinkP = -1, lastMouse = { x: 0, y: 0 }, mouseIdle = 9;
   var demoBtn = document.getElementById('demo'), brushBtns = document.querySelectorAll('[data-brush]');
   var brushing = false, brushMode = 0, brushB = 0, brushT = 0;
@@ -980,7 +978,7 @@
   var armPose = { on: 0, a: [0, 0], s: [1, 1], t: [null, null] };   // t: optional [x,y,z] for each hand to reach for
   var eyeShut = 0;                                // an outside routine can hold his eyes closed (soap!)   // a: forward swing in radians (pi/2 = straight ahead), s: stretch
   var gagT = -1, gagType = 0, gagClock = 4;
-  var sndStep = true, sndPant = false, sndScrub = 0, sndReturn = false, sndTongue = true, sndLanded = true;
+  var sndStep = true, sndPant = false, sndScrub = 0, sndReturn = false, sndTongue = false, sndLanded = true;
   function setBrushing(on, mode) {
     if (on && brushing && mode !== brushMode) brushB = Math.min(brushB, 0.35);   // switching rows: dip the arm, then come back up
     brushing = on;
@@ -1508,7 +1506,7 @@
     show('session'); enterStep(0);
   }
   function finish() {
-    setBrushing(false); setTongue(true);
+    setBrushing(false); setTongue(false);
     if (task === 'teeth') clearGerms(); else if (task === 'bed') { bedPhase = 'bedDone'; bedT = 0; } else if (task === 'dress') { dressPhase = 'dressDone'; dressT = 0; } else if (task === 'wash') { washPhase = 'washDone'; washT = 0; } else { hairPhase = 'hairDone'; hairT = 0; }
     stars += 1; store('zubby-stars', String(stars));
     $('bigstars').innerHTML = STAR + STAR + STAR;
@@ -2026,7 +2024,7 @@
   $('startwash').addEventListener('click', function () { startSession('wash'); });
   $('starthair').addEventListener('click', function () { startSession('hair'); });
   $('again').addEventListener('click', function () { startSession(); });
-  $('homebtn').addEventListener('click', function () { hush(); setBrushing(false); setTongue(true); show('home'); });
+  $('homebtn').addEventListener('click', function () { hush(); setBrushing(false); setTongue(false); show('home'); });
   $('skip').addEventListener('click', function () { if (paused) { paused = false; } if (stepI + 1 < STEPS.length) enterStep(stepI + 1); else finish(); paint(); });
   $('pause').addEventListener('click', function () {
     paused = !paused;
