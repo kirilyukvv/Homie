@@ -1538,11 +1538,24 @@
     try {
       var ss = window.speechSynthesis; if (!ss || !window.SpeechSynthesisUtterance) return;
       ss.cancel();
-      var u = new SpeechSynthesisUtterance(text), vs = ss.getVoices() || [], pick = null;
+      var u = new SpeechSynthesisUtterance(text), vs = ss.getVoices() || [], pick = null, best = -1e9;
       u.lang = lang === 'ru' ? 'ru-RU' : 'en-US';
-      for (var i = 0; i < vs.length; i++) if (vs[i].lang && vs[i].lang.toLowerCase().indexOf(lang) === 0) { pick = vs[i]; if (vs[i].localService) break; }
+      // choose the most natural voice for the language: computers ship joke and robot voices (Albert, Zarvox, Bells...)
+      // next to the good ones, so the first match is often a bad one
+      for (var i = 0; i < vs.length; i++) {
+        var v = vs[i], vl = (v.lang || '').toLowerCase().replace('_', '-');
+        if (vl.indexOf(lang) !== 0) continue;
+        var n = (v.name + ' ' + (v.voiceURI || '')).toLowerCase(), sc = 0;
+        if (vl === u.lang.toLowerCase()) sc += 10;
+        if (/premium|enhanced|natural|neural|online|siri/.test(n)) sc += 30;
+        if (/google/.test(n)) sc += 22;
+        if (/samantha|ava|allison|susan|karen|moira|tessa|aria|jenny|zira|milena|katya|svetlana|dariya|irina/.test(n)) sc += 15;
+        if (/albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|organ|pipe|superstar|trinoids|whisper|wobble|zarvox|fred|ralph|junior|kathy|princess|eloquence|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|espeak|compact/.test(n)) sc -= 60;
+        if (v.localService) sc += 1;
+        if (sc > best) { best = sc; pick = v; }
+      }
       if (pick) u.voice = pick;
-      u.pitch = 1.35; u.rate = 0.95; u.volume = 1;
+      u.pitch = 1.15; u.rate = 0.95; u.volume = 1;
       ss.speak(u);
     } catch (e) {}
   }
