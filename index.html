@@ -1,0 +1,2061 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Zubby Brush Time</title>
+<meta name="description" content="Morning routine with Zubby: brush teeth, make the bed, get dressed, wash face and comb hair along with a friendly 3D monster.">
+<meta name="theme-color" content="#e8e6fb">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zubby">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800&family=Unbounded:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  /* Layout idea: a bathroom wall of pale tiles; Zubby stands in the upper two thirds, one white
+     "sink shelf" card at the bottom holds the single thing to do next. One visual world, light only. */
+  :root {
+    color-scheme: light;
+    --wall: #e8e6fb;        /* pale lilac tile */
+    --grout: #d8d4f6;       /* tile lines */
+    --ink: #2a2452;         /* deep indigo text */
+    --ink-soft: #6a6496;    /* secondary text */
+    --card: #ffffff;
+    --pop: #ff8f1f;         /* Zubby's orange spots: the one action colour */
+    --pop-ink: #3a1c00;
+    --mint: #12c4b8;        /* Zubby teal: progress */
+    --display: "Unbounded", "Nunito", "Trebuchet MS", system-ui, sans-serif;
+    --body: "Nunito", "Trebuchet MS", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background-color: var(--wall);
+    background-image: linear-gradient(var(--grout) 2px, transparent 2px), linear-gradient(90deg, var(--grout) 2px, transparent 2px);
+    background-size: 72px 72px; background-position: -1px -1px;
+    font-family: var(--body); color: var(--ink); -webkit-tap-highlight-color: transparent; }
+  canvas#c { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+  #legacy { display: none; }
+  #err { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; text-align: center; background: var(--wall); z-index: 9; }
+
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+  #top { display: flex; align-items: center; gap: 10px; padding: 14px 16px; }
+  #brand { font-family: var(--display); font-weight: 800; font-size: 20px; letter-spacing: -0.02em; margin-right: auto; }
+  .seg { pointer-events: auto; display: flex; background: var(--card); border-radius: 999px; padding: 4px; gap: 2px; box-shadow: 0 2px 0 var(--grout); }
+  .seg button { font: 800 14px var(--body); color: var(--ink-soft); background: none; border: 0; border-radius: 999px; padding: 8px 13px; min-width: 44px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  #snd { pointer-events: auto; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--card); color: var(--ink); cursor: pointer; display: grid; place-items: center; box-shadow: 0 2px 0 var(--grout); }
+  #snd[aria-pressed="false"] { color: var(--ink-soft); }
+  #snd[aria-pressed="false"] .waves { display: none; }
+  #snd[aria-pressed="true"] .mute { display: none; }
+
+  .card { pointer-events: auto; background: var(--card); margin: 0 auto 16px; width: calc(100% - 32px); max-width: 440px;
+    border-radius: 28px; padding: 20px 20px 18px; box-shadow: 0 6px 0 var(--grout); display: flex; flex-direction: column; gap: 12px; }
+  .card[hidden] { display: none; }
+  h1, h2 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; margin: 0; text-wrap: balance; line-height: 1.15; }
+  h1 { font-size: 24px; } h2 { font-size: 20px; }
+  p { margin: 0; font-size: 17px; line-height: 1.4; font-weight: 600; color: var(--ink-soft); }
+  .go { font: 800 20px var(--display); letter-spacing: -0.01em; color: var(--pop-ink); background: var(--pop); border: 0; border-radius: 20px;
+    padding: 18px 20px; min-height: 60px; cursor: pointer; box-shadow: 0 5px 0 #d96f00; transition: transform .08s, box-shadow .08s; }
+  .go:active { transform: translateY(4px); box-shadow: 0 1px 0 #d96f00; }
+  .go.alt { background: var(--mint); color: #05312e; box-shadow: 0 5px 0 #0c9a90; }
+  .go.alt:active { box-shadow: 0 1px 0 #0c9a90; }
+  .go.third { background: #ff7d8f; color: #4a0713; box-shadow: 0 5px 0 #d9566a; }
+  .go.third:active { box-shadow: 0 1px 0 #d9566a; }
+  .go.fourth { background: #6fb7ff; color: #06264a; box-shadow: 0 5px 0 #3f8fe0; }
+  .go.fourth:active { box-shadow: 0 1px 0 #3f8fe0; }
+  .go.fifth { background: #b99bff; color: #1d0b4d; box-shadow: 0 5px 0 #8f6be6; grid-column: 1 / -1; }
+  .go.fifth:active { box-shadow: 0 1px 0 #8f6be6; }
+  #home { gap: 10px; }
+  #home p { display: none; }   /* five jobs: the buttons say it all, and Zubby needs the room */
+  #jobs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; padding-bottom: 5px; }
+  #jobs .go { font-size: 15px; line-height: 1.25; padding: 12px 10px; min-height: 58px; }
+  .go { font-size: 18px; padding: 15px 18px; min-height: 56px; }
+  .ghost { font: 800 16px var(--body); color: var(--ink); background: var(--wall); border: 0; border-radius: 16px; padding: 12px 16px; min-height: 48px; cursor: pointer; flex: 1; }
+  .ghost:active { background: var(--grout); }
+  button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  #starline { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; color: var(--ink); }
+  .star { width: 22px; height: 22px; flex: none; }
+
+  #steps { display: flex; gap: 6px; }
+  #steps i { flex: 1; height: 8px; border-radius: 4px; background: var(--wall); overflow: hidden; position: relative; }
+  #steps i b { position: absolute; inset: 0; background: var(--mint); transform-origin: left; transform: scaleX(0); }
+  #steps i.done b { transform: scaleX(1); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #steps i { height: 12px; border-radius: 6px; }
+  #clock { font: 800 30px var(--display); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; min-width: 3.2em; }
+  #count { font: 800 15px var(--body); color: var(--ink-soft); margin-left: auto; }
+  #bigstars { display: flex; gap: 8px; justify-content: flex-start; }
+  #bigstars .star { width: 44px; height: 44px; animation: pop .5s both; }
+  #bigstars .star:nth-child(2) { animation-delay: .15s; } #bigstars .star:nth-child(3) { animation-delay: .3s; }
+  @keyframes pop { from { transform: scale(0) rotate(-40deg); } 70% { transform: scale(1.25); } to { transform: none; } }
+  .bit { position: fixed; top: -20px; width: 12px; height: 12px; border-radius: 3px; pointer-events: none; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+  @media (prefers-reduced-motion: reduce) { .bit { display: none; } #bigstars .star { animation: none; } .go { transition: none; } }
+  @media (min-width: 760px) and (orientation: landscape) { #app { align-items: flex-end; } .card { margin: 0 24px 24px 0; } #top { width: 100%; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="legacy">
+<div id="hint"></div>
+<div id="bar">
+  <button id="walk">Walk</button><button id="run">Run</button><button id="jump">Jump</button><button id="tongue" class="on">Tongue</button>
+  <button data-brush="0"></button><button data-brush="1"></button><button data-brush="2"></button><button data-brush="3"></button><button data-brush="4"></button>
+  <button id="demo">Demo</button><button id="sound" class="on">Sound</button>
+</div>
+</div>
+<div id="err">Could not start the 3D view (three.js or WebGL unavailable).</div>
+
+<div id="app">
+  <div id="top">
+    <div id="brand">Zubby</div>
+    <div class="seg" id="lang" role="group" aria-label="Language">
+      <button id="lang-en" data-lang="en" aria-pressed="true">EN</button>
+      <button id="lang-ru" data-lang="ru" aria-pressed="false">RU</button>
+    </div>
+    <button id="snd" aria-pressed="true" aria-label="Sound">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 9.5h3l5-4v13l-5-4H4z" fill="currentColor"/><g class="waves"><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></g><path class="mute" d="M16 9.5l5 5m0-5l-5 5"/>
+      </svg>
+    </button>
+  </div>
+
+  <section class="card" id="home">
+    <h1 data-t="title">Morning with Zubby</h1>
+    <p data-t="lead">Pick a job and copy Zubby.</p>
+    <div id="jobs">
+      <button class="go" id="start" data-t="start">Brush teeth</button>
+      <button class="go alt" id="startbed" data-t="startBed">Make the bed</button>
+      <button class="go third" id="startdress" data-t="startDress">Get dressed</button>
+      <button class="go fourth" id="startwash" data-t="startWash">Wash face</button>
+      <button class="go fifth" id="starthair" data-t="startHair">Comb hair</button>
+    </div>
+    <div id="starline"><svg class="star" viewBox="0 0 24 24"><path fill="#ffb800" d="M12 1.8l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.6 5.7 21.2l1.5-7.1L1.800 9.2 9 8.400z"/></svg><span id="starcount"></span></div>
+  </section>
+
+  <section class="card" id="sess" hidden>
+    <div id="steps"></div>
+    <!-- step name, spoken line, clock and step count stay for screen readers only; on screen the card is just progress and buttons -->
+    <h2 id="stepname" class="sr"></h2>
+    <p id="caption" class="sr" aria-live="polite"></p>
+    <div class="row sr"><span id="clock">2:00</span><span id="count"></span></div>
+    <div class="row"><button class="ghost" id="pause" data-t="pause">Pause</button><button class="ghost" id="skip" data-t="skip">Next step</button></div>
+  </section>
+
+  <section class="card" id="done" hidden>
+    <div id="bigstars"></div>
+    <h2 id="donetitle">Sparkling clean!</h2>
+    <p id="donetext" aria-live="polite"></p>
+    <div class="row"><button class="ghost" id="homebtn" data-t="home">Home</button><button class="ghost" id="again" data-t="again">Brush again</button></div>
+  </section>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script>
+(function () {
+  if (!window.THREE) { document.getElementById('err').style.display = 'flex'; return; }
+  var canvas = document.getElementById('c');
+  var renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+  } catch (e) { document.getElementById('err').style.display = 'flex'; return; }
+
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setClearColor(0x000000, 0);   // the tiled wall behind is CSS
+
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
+
+  function col(hex) { return new THREE.Color(hex).convertSRGBToLinear(); }
+
+  // ---------- Studio environment (soft boxes) for glossy vinyl reflections ----------
+  (function () {
+    var env = new THREE.Scene();
+    var room = new THREE.Mesh(
+      new THREE.SphereGeometry(30, 32, 16),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 0.5, 0.5), side: THREE.BackSide })
+    );
+    env.add(room);
+    function box(x, y, z, w, h, power) {
+      var m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(power, power, power), side: THREE.DoubleSide })
+      );
+      m.position.set(x, y, z);
+      m.lookAt(0, 0, 0);
+      env.add(m);
+    }
+    box(-9, 12, 10, 12, 9, 3.6);    // key softbox, upper left front
+    box(12, 6, 6, 6, 12, 1.8);    // right strip
+    box(0, 16, -4, 14, 10, 1.5);    // overhead
+    box(-12, 2, -10, 8, 10, 1);   // rim, back left
+    box(10, 5, -12, 8, 10, 1);    // rim, back right
+    var floor = new THREE.Mesh(
+      new THREE.CircleGeometry(30, 32),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 0.6, 0.6) })
+    );
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -6;
+    env.add(floor);
+    var pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(env, 0.03).texture;
+    pmrem.dispose();
+  })();
+
+  // ---------- Lights ----------
+  var key = new THREE.DirectionalLight(0xffffff, 0.34);
+  key.position.set(-3, 9, 6);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.left = -4; key.shadow.camera.right = 4;
+  key.shadow.camera.top = 5; key.shadow.camera.bottom = -3;
+  key.shadow.camera.near = 1; key.shadow.camera.far = 25;
+  key.shadow.radius = 8; key.shadow.bias = -0.0005;
+  scene.add(key);
+  scene.add(key.target);
+
+  var ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(40, 40),
+    new THREE.ShadowMaterial({ opacity: 0.13 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // faint floor dots so the forward motion reads against the white studio
+  var DOT_SP = 1.3, dots = new THREE.Group();
+  (function () {
+    var N = 15, geo = new THREE.CircleGeometry(0.045, 20), mat = new THREE.MeshBasicMaterial({ color: col('#cfc9f2') });
+    var inst = new THREE.InstancedMesh(geo, mat, N * N), m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), one = new THREE.Vector3(1, 1, 1), n = 0;
+    for (var a = 0; a < N; a++) for (var b = 0; b < N; b++) {
+      m.compose(new THREE.Vector3((a - (N - 1) / 2) * DOT_SP, -0.003, (b - (N - 1) / 2) * DOT_SP), q, one);
+      inst.setMatrixAt(n++, m);
+    }
+    inst.frustumCulled = false;
+    dots.add(inst);
+    scene.add(dots);
+  })();
+
+  // ---------- Materials ----------
+  var TEAL = '#17d2c6', ORANGE = '#f8a52a', PINK = '#f2588c', CREAM = '#f5eecf';
+  function vinyl(hex, extra) {
+    var m = new THREE.MeshPhysicalMaterial({
+      color: col(hex), roughness: 0.2, metalness: 0,
+      clearcoat: 0.7, clearcoatRoughness: 0.04, reflectivity: 0.35, envMapIntensity: 1.0
+    });
+    if (extra) for (var k in extra) m[k] = extra[k];
+    return m;
+  }
+  // teal skin: soft, broad highlights like matte rubber rather than polished plastic
+  var MATTE = { roughness: 0.55, clearcoat: 0.12, clearcoatRoughness: 0.5, reflectivity: 0.3 };
+  var skin = vinyl(TEAL, MATTE);
+  var pink = vinyl(PINK, { roughness: 0.25 });
+  var cream = vinyl(CREAM, { roughness: 0.25 });
+  var black = vinyl('#0b0b0d', { roughness: 0.08 });
+
+  var SPOTS = [
+    [-0.80,  0.42,  0.50, 0.105], [ 0.82,  0.36,  0.46, 0.115],
+    [ 0.62, -0.22,  0.76, 0.150], [ 0.46, -0.66,  0.62, 0.155],
+    [-0.50, -0.64,  0.66, 0.145], [-0.72, -0.28,  0.66, 0.070],
+    [ 0.26,  0.30, -0.92, 0.160], [-0.48,  0.18, -0.84, 0.110],
+    [ 0.52, -0.22, -0.82, 0.150], [-0.36, -0.52, -0.80, 0.165],
+    [-0.12, -0.02, -1.00, 0.045], [ 0.84,  0.50, -0.36, 0.090],
+    [-0.92,  0.34, -0.30, 0.120], [ 0.90, -0.58, -0.10, 0.130],
+    [-0.90, -0.60,  0.05, 0.120], [ 0.05, -0.92,  0.40, 0.100]
+  ];
+  var BODY = { sx: 1.0, sy: 1.18, sz: 0.88 };
+  // Limb rig: legs and arms rotate rigidly about hip / shoulder pivots (weights are baked
+  // per vertex from the distance fields), and the normals rotate with them.
+  var HIP_Y = -0.92, LEG_LEN = 1.62 - 0.92;
+  var walkU = { uLeg: { value: new THREE.Vector4() }, uArm: { value: new THREE.Vector2() }, uMouth: { value: 0 } };
+  // Mouth: the skin around the opening is squeezed towards a line just under the upper lip,
+  // so the jaw comes up and the mouth narrows (teeth and tongue follow the same mapping in JS)
+  var MOUTH_Y = 0.45;
+  var MOUTH_POS = [
+    'float mdy = position.y - ' + MOUTH_Y.toFixed(2) + ';',
+    'float mfade = mdy > 0.0 ? smoothstep(0.25, 0.6, mdy) : smoothstep(0.52, 0.85, -mdy);',
+    'float mw = (1.0 - mfade) * (1.0 - smoothstep(0.62, 0.9, abs(position.x))) * smoothstep(0.05, 0.3, position.z);',
+    'transformed.y -= mdy * uMouth * mw;'
+  ].join('\n');
+  var RIG_DECL = 'attribute float aLeg;\nattribute float aArm;\nuniform vec4 uLeg;\nuniform vec2 uArm;';
+  var RIG_SETUP = [
+    'float rigR = step(0.0, position.x);',
+    'float rigS = rigR * 2.0 - 1.0;',
+    'vec2 rigLeg = mix(uLeg.xy, uLeg.zw, rigR);',
+    'float rigLa = -rigLeg.x * aLeg;',
+    'float rigAa = -mix(uArm.x, uArm.y, rigR) * aArm;',
+    'float rigLc = cos(rigLa), rigLs = sin(rigLa), rigAc = cos(rigAa), rigAs = sin(rigAa);'
+  ].join('\n');
+  var RIG_NORMAL = [
+    'objectNormal.yz = vec2(objectNormal.y * rigLc - objectNormal.z * rigLs, objectNormal.y * rigLs + objectNormal.z * rigLc);',
+    'objectNormal.yz = vec2(objectNormal.y * rigAc - objectNormal.z * rigAs, objectNormal.y * rigAs + objectNormal.z * rigAc);'
+  ].join('\n');
+  var RIG_POS = [
+    'vec3 rigHip = vec3(rigS * 0.47, ' + HIP_Y.toFixed(2) + ', 0.02);',
+    'vec3 rigP = transformed - rigHip;',
+    'rigP.y *= 1.0 - rigLeg.y * aLeg;',
+    'rigP.yz = vec2(rigP.y * rigLc - rigP.z * rigLs, rigP.y * rigLs + rigP.z * rigLc);',
+    'transformed = rigP + rigHip;',
+    'vec3 rigSh = vec3(rigS * 0.93, 0.24, 0.04);',
+    'rigP = transformed - rigSh;',
+    'rigP.yz = vec2(rigP.y * rigAc - rigP.z * rigAs, rigP.y * rigAs + rigP.z * rigAc);',
+    'transformed = rigP + rigSh;'
+  ].join('\n');
+  // same rig for the shadow pass, so the shadow follows the limbs
+  var depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  depthMat.onBeforeCompile = function (sh) {
+    sh.uniforms.uLeg = walkU.uLeg;
+    sh.uniforms.uArm = walkU.uArm;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\n' + RIG_DECL)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + RIG_SETUP + '\n' + RIG_POS);
+  };
+
+  // Body material: teal + orange spots + dark mouth interior, done in the shader
+  var SPOTS = [
+    [-0.80,  0.42,  0.50, 0.105], [ 0.82,  0.36,  0.46, 0.115],
+    [ 0.62, -0.22,  0.76, 0.150], [ 0.46, -0.66,  0.62, 0.155],
+    [-0.50, -0.64,  0.66, 0.145], [-0.72, -0.28,  0.66, 0.070],
+    [ 0.26,  0.30, -0.92, 0.160], [-0.48,  0.18, -0.84, 0.110],
+    [ 0.52, -0.22, -0.82, 0.150], [-0.36, -0.52, -0.80, 0.165],
+    [-0.12, -0.02, -1.00, 0.045], [ 0.84,  0.50, -0.36, 0.090],
+    [-0.92,  0.34, -0.30, 0.120], [ 0.90, -0.58, -0.10, 0.130],
+    [-0.90, -0.60,  0.05, 0.120], [ 0.05, -0.92,  0.40, 0.100]
+  ];
+  var BODY = { sx: 1.0, sy: 1.18, sz: 0.88 };
+  var bodyMat = vinyl(TEAL, MATTE);
+  bodyMat.onBeforeCompile = function (sh) {
+    sh.uniforms.uSpots = { value: SPOTS.map(function (s) {
+      var v = new THREE.Vector3(s[0], s[1], s[2]).normalize();
+      return new THREE.Vector4(v.x, v.y, v.z, Math.cos(s[3]));
+    }) };
+    sh.uniforms.uLeg = walkU.uLeg;
+    sh.uniforms.uArm = walkU.uArm;
+    sh.uniforms.uMouth = walkU.uMouth;
+    sh.uniforms.uSpotCol = { value: col(ORANGE) };
+    sh.uniforms.uDarkCol = { value: col('#04302f') };
+    sh.uniforms.uInv = { value: new THREE.Vector3(1 / BODY.sx, 1 / BODY.sy, 1 / BODY.sz) };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aBody;\nvarying float vBody;\nvarying vec3 vOP;\nuniform float uMouth;\n' + RIG_DECL)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + RIG_SETUP + '\n' + RIG_NORMAL)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = aBody;\nvOP = position;\n' + RIG_POS + '\n' + MOUTH_POS);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec4 uSpots[' + SPOTS.length + '];\nuniform vec3 uSpotCol;\nuniform vec3 uDarkCol;\nuniform vec3 uInv;\nvarying float vBody;\nvarying vec3 vOP;\nfloat dentF;')
+      .replace('#include <color_fragment>', [
+        '#include <color_fragment>',
+        'vec3 nd = normalize(vOP * uInv);',
+        'float tp = 1.0 - 0.13 * vOP.y * uInv.y;',
+        'dentF = smoothstep(0.045, 0.16, 1.0 - length(vec3(vOP.x / tp, vOP.y, vOP.z / tp) * uInv));',
+        'float spot = 0.0;',
+        'for (int i = 0; i < ' + SPOTS.length + '; i++) {',
+        '  float sd = dot(nd, uSpots[i].xyz);',
+        '  spot = max(spot, smoothstep(uSpots[i].w - 0.0012, uSpots[i].w + 0.0012, sd));',
+        '}',
+        'diffuseColor.rgb = mix(diffuseColor.rgb, uSpotCol, spot * smoothstep(0.35, 0.65, vBody) * (1.0 - smoothstep(0.0, 0.3, dentF)));',
+        'diffuseColor.rgb = mix(diffuseColor.rgb, uDarkCol, dentF);'
+      ].join('\n'))
+      .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb *= mix(1.0, 0.28, dentF);\n#include <tonemapping_fragment>');
+  };
+
+  // ---------- Character ----------
+  var monster = new THREE.Group();
+  var FOOT_Y = -1.62;
+  monster.position.y = -FOOT_Y;
+  scene.add(monster);
+
+  function add(mesh, parent) {
+    mesh.castShadow = true;
+    (parent || monster).add(mesh);
+    return mesh;
+  }
+  function smooth(e0, e1, x) {
+    var t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  }
+
+  // ---------- Skin: one continuous surface ----------
+  // Body, eye stalks, arms and legs are distance fields blended with smooth
+  // unions, then meshed (surface nets), so every joint is a soft fillet.
+  function ell(x, y, z, rx, ry, rz) {
+    var a = x / rx, b = y / ry, c = z / rz;
+    var k0 = Math.sqrt(a * a + b * b + c * c);
+    a /= rx; b /= ry; c /= rz;
+    var k1 = Math.sqrt(a * a + b * b + c * c);
+    return k1 > 1e-9 ? k0 * (k0 - 1) / k1 : -Math.min(rx, ry, rz);
+  }
+  function sph(x, y, z, r) { return Math.sqrt(x * x + y * y + z * z) - r; }
+  function smin(a, b, k) {
+    var h = Math.max(k - Math.abs(a - b), 0) / k;
+    return Math.min(a, b) - h * h * k * 0.25;
+  }
+  function cap(px, py, pz, ax, ay, az, bx, by, bz, r) {
+    var pax = px - ax, pay = py - ay, paz = pz - az, bax = bx - ax, bay = by - ay, baz = bz - az;
+    var h = Math.min(1, Math.max(0, (pax * bax + pay * bay + paz * baz) / (bax * bax + bay * bay + baz * baz)));
+    return sph(pax - bax * h, pay - bay * h, paz - baz * h, r);
+  }
+  var arms = [], armMesh = [];   // [left, right] shoulder pivots, and the meshes inside them
+  var EYE = { x: 0.66, y: 1.33, z: 0.02, r: 0.43 };
+  var ARM_C = Math.cos(0.4), ARM_S = Math.sin(0.4);
+  function bodyOnly(x, y, z) {
+    var t = 1 - 0.13 * (y / BODY.sy);
+    return ell(x / t, y, z / t, BODY.sx, BODY.sy, BODY.sz);
+  }
+  function core(x, y, z) {           // everything except the mouth cut
+    x = Math.abs(x);                 // mirror symmetry
+    var d = bodyOnly(x, y, z);
+    // eye stalk: neck + hood
+    var st = smin(sph(x - EYE.x, y - EYE.y, z - EYE.z, EYE.r),
+                  cap(x, y, z, 0.50, 0.70, 0.0, EYE.x, EYE.y, EYE.z, 0.30), 0.14);
+    d = smin(d, st, 0.16);
+    // leg: rounded flat-bottomed stump with two toe bumps
+    var lx = x - 0.47, ly = y + 1.20, lz = z - 0.02;
+    var qx = Math.sqrt(lx * lx + lz * lz * 0.86) - 0.39 + 0.07, qy = Math.abs(ly) - 0.42 + 0.07;
+    var mx = Math.max(qx, 0), my = Math.max(qy, 0);
+    var leg = Math.min(Math.max(qx, qy), 0) + Math.sqrt(mx * mx + my * my) - 0.07;
+    leg = smin(leg, sph(lx - 0.19, y + 1.49, z - 0.315, 0.125), 0.04);
+    leg = smin(leg, sph(lx, y + 1.49, z - 0.36, 0.125), 0.04);
+    leg = smin(leg, sph(lx + 0.19, y + 1.49, z - 0.315, 0.125), 0.04);
+    d = smin(d, leg, 0.14);
+    return d;
+  }
+  // arm: a droplet paddle with three finger nubs. It is its own rigid piece (shoulder ball
+  // buried in the body), so swinging it never stretches a web of skin between arm and body.
+  var SHOULDER = { x: 0.97, y: 0.24, z: 0.04 };
+  function armSdf(x, y, z) {
+    var dx = x - SHOULDER.x, dy = y - SHOULDER.y, dz = z - SHOULDER.z;
+    var ax = ARM_C * dx + ARM_S * dy, ay = -ARM_S * dx + ARM_C * dy;
+    var at = Math.min(1, Math.max(0, -ay / 0.56)), fx = ax / 0.8;
+    var arm = sph(fx, ay + 0.56 * at, dz, 0.13 + 0.085 * at);
+    arm = smin(arm, sph(fx, ay + 0.70, dz + 0.135, 0.075), 0.03);
+    arm = smin(arm, sph(fx, ay + 0.73, dz, 0.075), 0.03);
+    arm = smin(arm, sph(fx, ay + 0.70, dz - 0.135, 0.075), 0.03);
+    return arm;
+  }
+  function mouth(x, y, z) {          // wide, soft-cornered opening carved out of the front
+    var R = 0.31;
+    var qx = Math.abs(x) - 0.60 + R, qy = Math.abs(y - 0.30) - 0.36 + R, qz = Math.abs(z - 0.72) - 0.50 + R;
+    var mx = Math.max(qx, 0), my = Math.max(qy, 0), mz = Math.max(qz, 0);
+    return Math.sqrt(mx * mx + my * my + mz * mz) + Math.min(Math.max(qx, qy, qz), 0) - R;
+  }
+  function sdf(x, y, z) { return -smin(-core(x, y, z), mouth(x, y, z), 0.10); }
+
+  // Surface nets: turn a distance field into a smooth mesh
+  function buildSurface(f, x0, y0, z0, x1, y1, z1, h) {
+    var nx = Math.ceil((x1 - x0) / h) + 1, ny = Math.ceil((y1 - y0) / h) + 1, nz = Math.ceil((z1 - z0) / h) + 1;
+    var vals = new Float32Array(nx * ny * nz), i, j, k, n = 0;
+    // far from the surface the field is a distance, so whole runs of samples can be skipped
+    for (k = 0; k < nz; k++) for (j = 0; j < ny; j++) {
+      n = nx * (j + ny * k);
+      for (i = 0; i < nx; ) {
+        var d0 = f(x0 + i * h, y0 + j * h, z0 + k * h);
+        var run = Math.max(1, Math.floor(0.5 * Math.abs(d0) / h));
+        for (var r = 0; r < run && i < nx; r++, i++) vals[n + i] = d0;
+      }
+    }
+    var cx = nx - 1, cy = ny - 1;
+    var cell = new Int32Array(cx * cy * (nz - 1)).fill(-1);
+    var pos = [], E = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+    var cv = new Float32Array(8);
+    for (k = 0; k < nz - 1; k++) for (j = 0; j < ny - 1; j++) for (i = 0; i < nx - 1; i++) {
+      var neg = 0, c;
+      for (c = 0; c < 8; c++) {
+        cv[c] = vals[(i + (c & 1)) + nx * ((j + ((c >> 1) & 1)) + ny * (k + ((c >> 2) & 1)))];
+        if (cv[c] < 0) neg++;
+      }
+      if (neg === 0 || neg === 8) continue;
+      var sx = 0, sy = 0, sz = 0, cnt = 0;
+      for (var e = 0; e < 12; e++) {
+        var a = E[e][0], b = E[e][1], va = cv[a], vb = cv[b];
+        if ((va < 0) === (vb < 0)) continue;
+        var t = va / (va - vb);
+        sx += (a & 1) + t * ((b & 1) - (a & 1));
+        sy += ((a >> 1) & 1) + t * (((b >> 1) & 1) - ((a >> 1) & 1));
+        sz += ((a >> 2) & 1) + t * (((b >> 2) & 1) - ((a >> 2) & 1));
+        cnt++;
+      }
+      cell[i + cx * (j + cy * k)] = pos.length / 3;
+      pos.push(x0 + (i + sx / cnt) * h, y0 + (j + sy / cnt) * h, z0 + (k + sz / cnt) * h);
+    }
+    function ci(a, b, c) { return cell[a + cx * (b + cy * c)]; }
+    var idx = [];
+    function quad(q0, q1, q2, q3, flip) {
+      if (q0 < 0 || q1 < 0 || q2 < 0 || q3 < 0) return;
+      if (flip) idx.push(q0, q2, q1, q0, q3, q2); else idx.push(q0, q1, q2, q0, q2, q3);
+    }
+    for (k = 1; k < nz - 1; k++) for (j = 1; j < ny - 1; j++) for (i = 1; i < nx - 1; i++) {
+      var v0 = vals[i + nx * (j + ny * k)], in0 = v0 < 0;
+      if (in0 !== (vals[i + 1 + nx * (j + ny * k)] < 0))
+        quad(ci(i, j - 1, k - 1), ci(i, j, k - 1), ci(i, j, k), ci(i, j - 1, k), !in0);
+      if (in0 !== (vals[i + nx * (j + 1 + ny * k)] < 0))
+        quad(ci(i - 1, j, k - 1), ci(i - 1, j, k), ci(i, j, k), ci(i, j, k - 1), !in0);
+      if (in0 !== (vals[i + nx * (j + ny * (k + 1))] < 0))
+        quad(ci(i - 1, j - 1, k), ci(i, j - 1, k), ci(i, j, k), ci(i - 1, j, k), !in0);
+    }
+    var vc = pos.length / 3, nor = new Float32Array(vc * 3), ep = 0.012;
+    for (i = 0; i < vc; i++) {
+      var x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+      var gx = f(x + ep, y, z) - f(x - ep, y, z), gy = f(x, y + ep, z) - f(x, y - ep, z), gz = f(x, y, z + ep) - f(x, y, z - ep);
+      var l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
+      nor[i * 3] = gx / l; nor[i * 3 + 1] = gy / l; nor[i * 3 + 2] = gz / l;
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setIndex(idx);
+    return g;
+  }
+
+  (function () {
+    var g = buildSurface(sdf, -1.5, -1.76, -1.2, 1.5, 1.96, 1.3, 0.02);
+    var p = g.attributes.position.array, vc = p.length / 3, bod = new Float32Array(vc);
+    for (var i = 0; i < vc; i++)
+      bod[i] = 1 - smooth(0.015, 0.05, Math.abs(bodyOnly(Math.abs(p[i * 3]), p[i * 3 + 1], p[i * 3 + 2])));
+    g.setAttribute('aBody', new THREE.BufferAttribute(bod, 1));
+    // limb weights: 0 on the body skin, rising to 1 once the surface is clear of the body
+    var wl = new Float32Array(vc), wa = new Float32Array(vc);
+    for (i = 0; i < vc; i++) {
+      var x = Math.abs(p[i * 3]), y = p[i * 3 + 1], z = p[i * 3 + 2], bd = bodyOnly(x, y, z);
+      if (y < -0.8 && x < 0.95) wl[i] = smooth(0.01, 0.11, bd);
+    }
+    g.setAttribute('aLeg', new THREE.BufferAttribute(wl, 1));
+    g.setAttribute('aArm', new THREE.BufferAttribute(wa, 1));
+    var skinMesh = add(new THREE.Mesh(g, bodyMat));
+    skinMesh.customDepthMaterial = depthMat;
+    skinMesh.frustumCulled = false;
+
+    // arms: one mesh, mirrored for the left side, each pivoting at its shoulder
+    var ag = buildSurface(armSdf, 0.6, -0.8, -0.42, 1.62, 0.52, 0.5, 0.0175);
+    ag.translate(-SHOULDER.x, -SHOULDER.y, -SHOULDER.z);
+    ag.rotateZ(-0.4);                      // lay the arm straight down its own axis so it can stretch along it
+    [-1, 1].forEach(function (sd) {
+      var pivot = new THREE.Group(), tilt = new THREE.Group();   // pivot: shoulder joint; tilt: the resting outward lean
+      pivot.position.set(sd * SHOULDER.x, SHOULDER.y, SHOULDER.z);
+      pivot.scale.x = sd;
+      tilt.rotation.z = 0.4;
+      armMesh.push(add(new THREE.Mesh(ag, skin), tilt));
+      pivot.add(tilt); monster.add(pivot);
+      arms.push(pivot);
+    });
+  })();
+
+  // Teeth: chunky rounded pegs hanging from just behind the upper lip
+  var teeth = [];
+  function toothGeo(sx, sy, sz) {
+    var g = new THREE.SphereGeometry(1, 40, 28), p = g.attributes.position, n = g.attributes.normal;
+    function sp(v, e) { return (v < 0 ? -1 : 1) * Math.pow(Math.abs(v), e); }
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      var ey = y < 0 ? 0.72 : 0.5;                       // round bottom, squarer top
+      var nx = sp(x, 2 - 0.62) / sx, ny = sp(y, 2 - ey) / sy, nz = sp(z, 2 - 0.62) / sz;
+      var l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      p.setXYZ(i, sp(x, 0.62) * sx, sp(y, ey) * sy, sp(z, 0.62) * sz);
+      n.setXYZ(i, nx / l, ny / l, nz / l);
+    }
+    return g;
+  }
+  [ // x, y, z, width, height, depth, yaw, roll
+    [-0.335, 0.635, 0.395, 0.118, 0.185, 0.085, -0.30,  0.07],
+    [-0.015, 0.615, 0.480, 0.132, 0.215, 0.090,  0.00,  0.00],
+    [ 0.325, 0.640, 0.400, 0.112, 0.175, 0.085,  0.30, -0.06],
+    // lower jaw: four smaller pegs pointing up (flipped), set between the upper ones so they mesh when the mouth closes
+    [-0.455, 0.000, 0.560, 0.105, 0.120, 0.065, -0.35, Math.PI + 0.06],
+    [-0.165, -0.040, 0.720, 0.120, 0.135, 0.070, -0.10, Math.PI],
+    [ 0.165, -0.040, 0.720, 0.120, 0.135, 0.070,  0.10, Math.PI],
+    [ 0.455, 0.000, 0.560, 0.105, 0.120, 0.065,  0.35, Math.PI - 0.06]
+  ].forEach(function (t) {
+    var m = add(new THREE.Mesh(toothGeo(t[3], t[4], t[5]), cream));
+    m.position.set(t[0], t[1], t[2]);
+    teeth.push({ m: m, y: t[1] });
+    m.rotation.set(0, t[6], t[7]);
+  });
+
+  // Tongue: two plump lobes with a centre crease, flopping out over the lower lip
+  var tongue = new THREE.Group(), tongueRoot = new THREE.Group();   // root sits deep in the mouth, for pulling it in
+  (function () {
+    var curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3( 0.07,  0.03, 0.22),
+      new THREE.Vector3( 0.05,  0.07, 0.52),
+      new THREE.Vector3( 0.01,  0.09, 0.80),
+      new THREE.Vector3(-0.04,  0.03, 0.98),
+      new THREE.Vector3(-0.08, -0.13, 1.05),
+      new THREE.Vector3(-0.11, -0.30, 1.03)
+    ]);
+    // The tongue is a true sweep: a flattened cross-section carried along the centre curve
+    // (nearest point on the curve, frame interpolated), so the surface and its crease are
+    // continuous along the length instead of being a chain of blobs.
+    var M = 72, F = [], S0 = new THREE.Vector3(1, 0, 0);
+    for (var i = 0; i < M; i++) {
+      var t = i / (M - 1);
+      var P = curve.getPoint(t), T = curve.getTangent(t).normalize();
+      var N = new THREE.Vector3().crossVectors(T, S0).normalize();
+      var S = new THREE.Vector3().crossVectors(N, T).normalize();
+      var w = smooth(0.0, 0.75, t);
+      var r = 0.15 + 0.075 * w;
+      // centre line: one continuous crease pinched into the top face, deepest where the tongue
+      // leaves the mouth and fading out before the tip, so the bottom outline stays round
+      var crease = 0.68 * smooth(0.0, 0.3, t) * (1 - smooth(0.62, 0.95, t));
+      F.push({ P: P, N: N, S: S, T: T, r: r, k: r / (0.2 + 0.17 * w), c: crease });
+    }
+    function tsdf(x, y, z) {
+      var best = 1e9, bj = 0, bh = 0;
+      for (var j = 0; j < M - 1; j++) {
+        var A = F[j].P, B = F[j + 1].P;
+        var bx = B.x - A.x, by = B.y - A.y, bz = B.z - A.z, px = x - A.x, py = y - A.y, pz = z - A.z;
+        var h = Math.min(1, Math.max(0, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz)));
+        var ex = px - bx * h, ey = py - by * h, ez = pz - bz * h, e2 = ex * ex + ey * ey + ez * ez;
+        if (e2 < best) { best = e2; bj = j; bh = h; }
+      }
+      var f0 = F[bj], f1 = F[bj + 1], g0 = 1 - bh;
+      var dx = x - (f0.P.x * g0 + f1.P.x * bh), dy = y - (f0.P.y * g0 + f1.P.y * bh), dz = z - (f0.P.z * g0 + f1.P.z * bh);
+      var sl = dx * (f0.S.x * g0 + f1.S.x * bh) + dy * (f0.S.y * g0 + f1.S.y * bh) + dz * (f0.S.z * g0 + f1.S.z * bh);
+      var n = dx * (f0.N.x * g0 + f1.N.x * bh) + dy * (f0.N.y * g0 + f1.N.y * bh) + dz * (f0.N.z * g0 + f1.N.z * bh);
+      var tt = dx * (f0.T.x * g0 + f1.T.x * bh) + dy * (f0.T.y * g0 + f1.T.y * bh) + dz * (f0.T.z * g0 + f1.T.z * bh);
+      var r = f0.r * g0 + f1.r * bh, sx = sl * (f0.k * g0 + f1.k * bh), c = f0.c * g0 + f1.c * bh;
+      var th = 0.62;
+      if (n > 0) th *= 1 - c * Math.exp(-Math.sqrt(sl * sl + 0.0003) / 0.07);   // V-shaped valley along the midline
+      n /= th;
+      return (Math.sqrt(sx * sx + n * n + tt * tt) - r) * 0.45;   // scaled to stay conservative where the crease squeezes it
+    }
+    var g = buildSurface(tsdf, -0.62, -0.66, -0.08, 0.5, 0.42, 1.4, 0.0175);
+    // pivot at the lip so it can wag
+    g.translate(0, -0.05, -0.85);
+    tongueRoot.position.set(0.07, 0.03, 0.22);
+    tongue.position.set(0 - 0.07, 0.05 - 0.03, 0.85 - 0.22);
+    add(new THREE.Mesh(g, pink), tongue);
+    tongueRoot.add(tongue);
+    monster.add(tongueRoot);
+  })();
+
+  // Eyeballs and pupils (the stalks and hoods are part of the skin)
+  var eyes = [];
+  [-1, 1].forEach(function (s) {
+    var cx = s * 0.66, cy = 1.33, cz = 0.02;
+    var pivot = new THREE.Group();
+    pivot.position.set(cx + s * 0.02, cy - 0.01, cz + 0.13);
+    monster.add(pivot);
+    // eyelid: a teal half-shell around the eyeball; tucked back inside the hood when open,
+    // it rolls forward and down over the eye to blink
+    var lid = add(new THREE.Mesh(new THREE.SphereGeometry(0.392, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2), skin));
+    lid.position.copy(pivot.position);
+    lid.rotation.order = 'ZYX';        // roll the lid down first, then tilt it like an angry brow
+    lid.rotation.x = -Math.PI / 2;
+    add(new THREE.Mesh(new THREE.SphereGeometry(0.375, 64, 48), cream), pivot);
+    var pupil = add(new THREE.Mesh(new THREE.SphereGeometry(0.135, 32, 24), black), pivot);
+    // a flat disc hugging the eyeball: it must stay under the eyelid shell (radius 0.392), so its
+    // furthest point from the eye centre is 0.312 + 0.070 = 0.382
+    pupil.position.set(0, 0, 0.312);
+    pupil.scale.set(1.185, 1.185, 0.52);
+    // slightly wonky resting gaze, like the reference
+    var base = s < 0 ? { x: 0.26, y: -0.20 } : { x: -0.14, y: 0.30 };
+    pivot.rotation.set(base.x, base.y, 0);
+    eyes.push({ pivot: pivot, base: base, lid: lid, s: s });
+  });
+
+  // ---------- Toothbrush ----------
+  // A yellow brush gripped in the right fist. The fist is fixed on the handle; each frame the arm
+  // and brush are solved together so the bristles follow the teeth and the hand stays on the grip.
+  var BRUSH_SIZE = 2.6;   // scaled about the brush head, so the head stays on the teeth and the handle grows outwards
+  var brush = new THREE.Group(), fist = new THREE.Group();
+  function softBox(sx, sy, sz, e) {        // rectangular block with softly rounded edges
+    var g = new THREE.SphereGeometry(1, 36, 24), p = g.attributes.position, n = g.attributes.normal;
+    function sp(v, k) { return (v < 0 ? -1 : 1) * Math.pow(Math.abs(v), k); }
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      var nx = sp(x, 2 - e) / sx, ny = sp(y, 2 - e) / sy, nz = sp(z, 2 - e) / sz, l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      p.setXYZ(i, sp(x, e) * sx, sp(y, e) * sy, sp(z, e) * sz);
+      n.setXYZ(i, nx / l, ny / l, nz / l);
+    }
+    return g;
+  }
+  (function () {
+    var yellow = vinyl('#ffd019', { roughness: 0.3 }), white = vinyl('#ffffff', { roughness: 0.6, clearcoat: 0.1 });
+    // local frame: +x runs from the head towards the hand, bristles point along -z (at the teeth)
+    var handle = add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.66, 24), yellow), brush);
+    handle.rotation.z = -Math.PI / 2; handle.position.x = 0.49;
+    var cap = add(new THREE.Mesh(new THREE.SphereGeometry(0.04, 20, 14), yellow), brush);
+    cap.position.x = 0.82;
+    var neck = add(new THREE.Mesh(new THREE.SphereGeometry(0.031, 20, 14), yellow), brush);
+    neck.position.x = 0.175;
+    var head = add(new THREE.Mesh(softBox(0.105, 0.05, 0.022, 0.3), yellow), brush);   // rectangular head
+    head.position.x = 0.075;
+    var tuft = new THREE.CylinderGeometry(0.0125, 0.0125, 0.055, 10);
+    for (var a = 0; a < 6; a++) for (var b = 0; b < 3; b++) {
+      var tf = add(new THREE.Mesh(tuft, white), brush);
+      tf.rotation.x = Math.PI / 2;
+      tf.position.set(0.0 + a * 0.03, (b - 1) * 0.028, -0.045);
+    }
+    // the fist: three teal fingers curled round the handle (slid to each routine's grip point)
+    var finger = new THREE.TorusGeometry(0.052, 0.027, 14, 28);
+    for (var f = -1; f <= 1; f++) {
+      var fm = add(new THREE.Mesh(finger, skin), fist);
+      fm.rotation.y = Math.PI / 2;
+      fm.position.x = f * 0.045;
+    }
+    brush.add(fist);
+    monster.add(brush);
+    brush.visible = false;
+  })();
+
+  // Brushing routines. Each sweeps the brush head from q0 to q1 (teeth: viewer's left to right along
+  // the arc z -= zk*x^2; tongue: top to bottom).
+  //   n: +1 brush in front of the surface, -1 behind it (bristles always face it)
+  //   open: how far the mouth is held open; sweep: seconds per pass
+  var BRUSH_MODES = [
+    { q0: [-0.38, 0.44, 0.57], q1: [0.37, 0.44, 0.57], zk: 0.78, n:  1, open: -0.10, sweep: 3.4 },   // top, front
+    { q0: [-0.34, 0.54, 0.39], q1: [0.33, 0.54, 0.39], zk: 0.73, n: -1, open: -0.26, sweep: 3.4 },   // top, back
+    { q0: [-0.50, 0.10, 0.79], q1: [0.50, 0.10, 0.79], zk: 0.90, n:  1, open: -0.10, sweep: 3.4 },   // bottom, front
+    { q0: [-0.46, 0.02, 0.65], q1: [0.46, 0.02, 0.65], zk: 0.75, n: -1, open: -0.26, sweep: 3.4 },   // bottom, back
+    { q0: [-0.05, 0.02, 1.19], q1: [-0.10, -0.36, 1.17], zk: 0, n: 1, open: 0, sweep: 1.25, tongue: true }   // tongue
+  ];
+  var ARM_REACH = 0.80;          // shoulder -> fingertips at rest; the arm may stretch (cartoon-style) to reach further
+  function brushTarget(m, p) {
+    var x = m.q0[0] + (m.q1[0] - m.q0[0]) * p, y = m.q0[1] + (m.q1[1] - m.q0[1]) * p, z = m.q0[2] + (m.q1[2] - m.q0[2]) * p;
+    return [x, y - (y - MOUTH_Y) * m.open, z - m.zk * x * x];
+  }
+  // Given where the bristles should touch (qx,qy,qz), find the brush and the hand. The fist is fixed on
+  // the handle (L from the head end) and on the end of the rigid arm, so the hand must lie on the circle
+  // where those two spheres meet; 'ang' says where on that circle.
+  function brushPose(qx, qy, qz, n, ang, L, R) {
+    var HEAD = 0.075 * BRUSH_SIZE, TIP = (0.045 + 0.0275) * BRUSH_SIZE;
+    var ux = 1, uy = 0, uz = 0, zx = 0, zy = 0, zz = n, px, py, pz, hx, hy, hz, ok = true, ca = Math.cos(ang), sa = Math.sin(ang);
+    for (var it = 0; it < 4; it++) {
+      px = qx + zx * TIP - ux * HEAD; py = qy + zy * TIP - uy * HEAD; pz = qz + zz * TIP - uz * HEAD;
+      var vx = px - SHOULDER.x, vy = py - SHOULDER.y, vz = pz - SHOULDER.z, d = Math.sqrt(vx * vx + vy * vy + vz * vz);
+      vx /= d; vy /= d; vz /= d;
+      var dc = Math.min(R + L - 0.01, Math.max(Math.abs(R - L) + 0.01, d));
+      ok = dc === d; d = dc;
+      var a = (R * R - L * L + d * d) / (2 * d), h = Math.sqrt(Math.max(0, R * R - a * a));
+      // circle frame: e1 = 'forward' made square to the shoulder->brush line, e2 = v x e1
+      var e1x = -vx * vz, e1y = -vy * vz, e1z = 1 - vz * vz, el = Math.sqrt(e1x * e1x + e1y * e1y + e1z * e1z);
+      if (el < 1e-4) { e1x = 1 - vx * vx; e1y = -vy * vx; e1z = -vz * vx; el = Math.sqrt(e1x * e1x + e1y * e1y + e1z * e1z); }
+      e1x /= el; e1y /= el; e1z /= el;
+      var e2x = vy * e1z - vz * e1y, e2y = vz * e1x - vx * e1z, e2z = vx * e1y - vy * e1x;
+      hx = SHOULDER.x + vx * a + (e1x * ca + e2x * sa) * h; hy = SHOULDER.y + vy * a + (e1y * ca + e2y * sa) * h; hz = SHOULDER.z + vz * a + (e1z * ca + e2z * sa) * h;
+      ux = hx - px; uy = hy - py; uz = hz - pz;
+      var ul = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+      zx = -ux * uz * n; zy = -uy * uz * n; zz = n - uz * uz * n;          // bristle axis: +-z made square to the handle
+      var zl = Math.sqrt(zx * zx + zy * zy + zz * zz) || 1; zx /= zl; zy /= zl; zz /= zl;
+    }
+    return { P: [px, py, pz], H: [hx, hy, hz], X: [ux, uy, uz], Z: [zx, zy, zz], ok: ok };
+  }
+  // Collision check for one pose: how far the arm and hand stay outside the body (mouth counted as
+  // solid for the hand), and how far the handle stays clear of the body, lips and teeth.
+  var TEETH_BOXES = [[-0.335, 0.635, 0.395, 0.118, 0.185, 0.085], [-0.015, 0.615, 0.48, 0.132, 0.215, 0.09], [0.325, 0.64, 0.40, 0.112, 0.175, 0.085],
+                     [-0.455, 0, 0.56, 0.105, 0.12, 0.065], [-0.165, -0.04, 0.72, 0.12, 0.135, 0.07], [0.165, -0.04, 0.72, 0.12, 0.135, 0.07], [0.455, 0, 0.56, 0.105, 0.12, 0.065]];
+  function brushClearance(m, bp, L, R) {
+    if (!bp.ok) return -1;
+    var c = 9, i, s, x, y, z, hr = 0.04 * BRUSH_SIZE;
+    var AS = [0.42, 0.56, 0.68, 0.80], AR = [0.16, 0.2, 0.19, 0.13];       // points along the arm and its radius there
+    for (i = 0; i < 4; i++) {
+      s = AS[i] / 0.8;                                                      // same fractions along a stretched arm
+      x = SHOULDER.x + (bp.H[0] - SHOULDER.x) * s; y = SHOULDER.y + (bp.H[1] - SHOULDER.y) * s; z = SHOULDER.z + (bp.H[2] - SHOULDER.z) * s;
+      c = Math.min(c, core(x, y, z) - AR[i]);
+    }
+    for (s = 0.2 * BRUSH_SIZE; s <= L + 0.25; s += 0.05) {                  // the handle, past the fist a little
+      x = bp.P[0] + bp.X[0] * s; y = bp.P[1] + bp.X[1] * s; z = bp.P[2] + bp.X[2] * s;
+      c = Math.min(c, sdf(x, (y - MOUTH_Y * m.open) / (1 - m.open), z) - hr);
+      for (i = 0; i < TEETH_BOXES.length; i++) {
+        var tb = TEETH_BOXES[i], ty = tb[1] - (tb[1] - MOUTH_Y) * m.open;
+        c = Math.min(c, Math.max(Math.abs(x - tb[0]) - tb[3], Math.abs(y - ty) - tb[4], Math.abs(z - tb[2]) - tb[5]) - hr * 0.7);
+      }
+    }
+    return c;
+  }
+  // Plan each routine once: for every step of the sweep pick the hand position (angle on its circle)
+  // with the most clearance, keeping the angle changing smoothly along the sweep, and pick the grip
+  // length that works best overall.
+  (function () {
+    var NP = 16, NA = 36, GRIPS = [1.0, 1.3, 1.6, 1.9], REACHES = [0.8, 0.95, 1.1, 1.25];
+    BRUSH_MODES.forEach(function (m) {
+      var best = null;
+      REACHES.forEach(function (R) { GRIPS.forEach(function (L) {
+        var sc = [], i, a, b;
+        for (i = 0; i <= NP; i++) {
+          var q = brushTarget(m, i / NP); sc.push([]);
+          for (a = 0; a < NA; a++) sc[i].push(brushClearance(m, brushPose(q[0], q[1], q[2], m.n, a / NA * Math.PI * 2, L, R), L, R));
+        }
+        // dynamic programme: maximise clearance (capped: beyond 0.12 is 'clear enough') minus a turning penalty
+        var val = [sc[0].map(function (v) { return Math.min(v, 0.12); })], from = [null];
+        for (i = 1; i <= NP; i++) {
+          val.push([]); from.push([]);
+          for (a = 0; a < NA; a++) {
+            var bv = -1e9, bb = 0;
+            for (b = 0; b < NA; b++) {
+              var da = Math.abs(a - b); da = Math.min(da, NA - da);
+              var v = val[i - 1][b] - 0.012 * da * da;
+              if (v > bv) { bv = v; bb = b; }
+            }
+            val[i].push(bv + Math.min(sc[i][a], 0.12)); from[i].push(bb);
+          }
+        }
+        var end = 0; for (a = 1; a < NA; a++) if (val[NP][a] > val[NP][end]) end = a;
+        var path = [], worst = 9;
+        for (i = NP, a = end; i >= 0; i--) { path[i] = a; worst = Math.min(worst, sc[i][a]); if (i > 0) a = from[i][a]; }
+        // unwrap so interpolation never spins the long way round
+        var ang = [path[0]];
+        for (i = 1; i <= NP; i++) { var dd = path[i] - path[i - 1]; if (dd > NA / 2) dd -= NA; if (dd < -NA / 2) dd += NA; ang.push(ang[i - 1] + dd); }
+        var total = val[NP][end];
+        // stretching the arm costs a little, so it is only used where it buys real clearance
+        var rank = Math.min(worst, 0.03) - 0.05 * (R - 0.8);
+        if (!best || rank > best.rank + 0.001 || (Math.abs(rank - best.rank) <= 0.001 && total > best.total))
+          best = { rank: rank, worst: worst, total: total, L: L, R: R, ang: ang.map(function (k) { return k / NA * Math.PI * 2; }) };
+      }); });
+      m.L = best.L; m.R = best.R; m.ang = best.ang; m.clear = best.worst;
+    });
+  })();
+  function brushAngle(m, p) {
+    var f = Math.min(0.9999, Math.max(0, p)) * (m.ang.length - 1), i = Math.floor(f);
+    return m.ang[i] + (m.ang[i + 1] - m.ang[i]) * (f - i);
+  }
+  var qBrush = new THREE.Quaternion(), brushM = new THREE.Matrix4();
+  var bvX = new THREE.Vector3(), bvY = new THREE.Vector3(), bvZ = new THREE.Vector3(), bvA = new THREE.Vector3();
+  var ARM_AXIS = new THREE.Vector3(ARM_S, -ARM_C, 0);
+
+  // ---------- Germs ----------
+  // Little green bacteria that scurry about on the teeth and tongue. The brush scrubs them off:
+  // each pass of the bristles knocks one "life" off any germ it covers, and at zero the germ pops.
+  var germs = [], GERM_R = 0.052, germRespawn = true;
+  (function () {
+    var green = vinyl('#63d61f', { roughness: 0.35 }), dark = new THREE.MeshBasicMaterial({ color: 0x10240a });
+    var bodyG = new THREE.SphereGeometry(1, 16, 12), eyeG = new THREE.SphereGeometry(1, 8, 6);
+    function make(mode, x, y, z, nz, rx, ry, onTongue) {
+      var g = new THREE.Group(), b = new THREE.Mesh(bodyG, green);
+      b.scale.set(GERM_R, GERM_R * 0.85, GERM_R * 0.6); g.add(b);
+      [-1, 1].forEach(function (sd) {
+        var e = new THREE.Mesh(eyeG, dark);
+        e.scale.setScalar(GERM_R * 0.2); e.position.set(sd * GERM_R * 0.38, GERM_R * 0.25, nz * GERM_R * 0.55); g.add(e);
+      });
+      (onTongue ? tongue : monster).add(g);
+      germs.push({ g: g, mode: mode, x: x, y: y, z: z, rx: rx, ry: ry, ph: Math.random() * 6.28, sp: 3 + Math.random() * 3,
+                   hp: 1, alive: false, pop: 0, lastPass: -1, onTongue: !!onTongue, cx: x, cy: y });
+    }
+    TEETH_BOXES.forEach(function (tb, i) {
+      var upper = i < 3, w = tb[3] * 0.62, n, k;
+      // the part of the tooth that shows: below the upper lip, or above the lower one
+      var y0 = upper ? tb[1] - tb[4] + 0.05 : -0.02, y1 = upper ? 0.60 : tb[1] + tb[4] - 0.04, ym = (y0 + y1) / 2, ry = (y1 - y0) / 2;
+      n = upper ? 3 : 2;
+      for (k = 0; k < n; k++) make(upper ? 0 : 2, tb[0] + (k - (n - 1) / 2) * w * 0.9, ym, tb[2] + tb[5] + GERM_R * 0.35, 1, w * 0.45, ry, false);        // front face
+      n = upper ? 2 : (i === 4 || i === 5 ? 2 : 1);
+      for (k = 0; k < n; k++) make(upper ? 1 : 3, tb[0] + (k - (n - 1) / 2) * w, ym, tb[2] - tb[5] - GERM_R * 0.35, -1, w * 0.45, ry, false);       // back face
+    });
+    [[-0.26, -0.10], [-0.04, -0.07], [0.1, -0.15], [-0.22, -0.29], [0.02, -0.32], [-0.09, -0.2]].forEach(function (p) {
+      var dx = p[0] + 0.08, zb = p[1] > -0.13 ? 1.185 - 0.66 * (p[1] + 0.13) : 1.185 - 0.25 * (-0.13 - p[1]);   // the tongue's front face
+      make(4, p[0], p[1] - 0.05, zb - 1.4 * dx * dx - 0.85 + GERM_R * 0.3, 1, 0.045, 0.035, true);   // tongue-local coordinates
+    });
+  })();
+  function resetGerms(mode) {              // bring germs back (all of them, or one routine's)
+    germs.forEach(function (o) {
+      if (mode !== undefined && o.mode !== mode) return;
+      o.alive = true; o.hp = 1 + Math.floor(Math.random() * 3); o.pop = 0; o.lastPass = -1; o.g.visible = true;
+    });
+  }
+  function clearGerms() { germs.forEach(function (o) { if (o.alive) { o.alive = false; o.pop = 0.25; } }); }
+  function germsLeft(mode) { var n = 0; germs.forEach(function (o) { if (o.alive && o.mode === mode) n++; }); return n; }
+  function scrubGerms(mode, qx, qy, pass) {
+    germs.forEach(function (o) {
+      if (!o.alive || o.mode !== mode || o.lastPass === pass) return;
+      var hit = o.onTongue ? (Math.abs(o.cx - qx) < 0.32 && Math.abs(o.cy - qy) < 0.1) : (Math.abs(o.cx - qx) < 0.2 && Math.abs(o.cy - qy) < 0.22);
+      if (!hit) return;
+      o.lastPass = pass; o.hp--;
+      if (o.hp <= 0) { o.alive = false; o.pop = 0.25; SFX.germPop(); } else SFX.germSqueak();
+    });
+  }
+  function updateGerms(t, dt, mouthC) {
+    germs.forEach(function (o) {
+      if (!o.alive && o.pop <= 0) { o.g.visible = false; return; }
+      var x = o.x + o.rx * Math.sin(o.sp * t + o.ph), y = o.y + o.ry * Math.sin(o.sp * 1.31 * t + o.ph * 2);
+      if (o.onTongue) { o.cx = x; o.cy = y + 0.05; }
+      else { y -= (y - MOUTH_Y) * mouthC; o.cx = x; o.cy = y; }
+      o.g.position.set(x, y, o.z);
+      var s = 0.7 + 0.15 * Math.min(o.hp, 3), wob = 1 + 0.18 * Math.sin(o.sp * 2.3 * t + o.ph);
+      if (!o.alive) { o.pop -= dt; s = o.pop > 0.12 ? 1 + (0.25 - o.pop) * 5 : Math.max(0.001, o.pop / 0.12 * 1.6); wob = 1; }
+      o.g.scale.set(s / wob, s * wob, s);
+      o.g.rotation.z = 0.25 * Math.sin(o.sp * 1.7 * t + o.ph);
+    });
+  }
+
+  // ---------- Sound ----------
+  // Small synthesised effects (no audio files): tones with a pitch slide, and filtered noise.
+  var ac = null, master = null, noiseBuf = null, soundOn = true;
+  function audioInit() {
+    if (ac) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      ac = new AC();
+      master = ac.createGain(); master.gain.value = 0.5; master.connect(ac.destination);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    } catch (e) { ac = null; }
+  }
+  function audioOk() {
+    if (!ac || !soundOn || filming) return false;
+    if (ac.state === 'suspended') { try { ac.resume(); } catch (e) {} }
+    return true;
+  }
+  function env(g, t0, dur, vol) {
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(0.02, dur * 0.3));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  }
+  function tone(f0, f1, dur, vol, type, delay, vib) {
+    if (!audioOk()) return;
+    try {
+      var t0 = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+      env(g, t0, dur, vol); o.connect(g); g.connect(master);
+      if (vib) { var l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = vib; lg.gain.value = f0 * 0.1; l.connect(lg); lg.connect(o.frequency); l.start(t0); l.stop(t0 + dur); }
+      o.start(t0); o.stop(t0 + dur + 0.03);
+    } catch (e) {}
+  }
+  function hiss(f0, f1, dur, vol, q, delay) {
+    if (!audioOk()) return;
+    try {
+      var t0 = ac.currentTime + (delay || 0), src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = noiseBuf; src.loop = true; f.type = 'bandpass'; f.Q.value = q || 2;
+      f.frequency.setValueAtTime(f0, t0); f.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+      env(g, t0, dur, vol); src.connect(f); f.connect(g); g.connect(master);
+      src.start(t0, Math.random() * 0.5); src.stop(t0 + dur + 0.03);
+    } catch (e) {}
+  }
+  var SFX = {
+    stepWalk: function () { tone(210, 105, 0.11, 0.22); tone(720, 980, 0.05, 0.04, 'sine', 0.03); },          // soft "pum" + tiny squeak
+    stepRun: function () { tone(520, 250, 0.07, 0.16, 'triangle'); tone(1150, 1750, 0.05, 0.05, 'sine', 0.02); }, // squeaky patter
+    pant: function () { hiss(450, 900, 0.16, 0.05, 1); },
+    jump: function () { tone(330, 150, 0.2, 0.2); tone(280, 1500, 0.5, 0.2, 'sine', 0.2); tone(1500, 420, 0.4, 0.1, 'sine', 0.62); },   // crouch "wuu", slide whistle up, and down
+    land: function () { tone(170, 55, 0.25, 0.4); tone(620, 140, 0.45, 0.16, 'triangle', 0.02, 13); },        // thud + springy boing
+    tongueOut: function () { tone(170, 720, 0.17, 0.2); hiss(500, 1900, 0.12, 0.08, 2); },                     // "bloop"
+    tongueIn: function () { hiss(2600, 450, 0.3, 0.22, 4); tone(720, 150, 0.26, 0.14); },                     // slurp
+    brushUp: function () { tone(480, 920, 0.12, 0.13, 'triangle'); },
+    scrub: function (onTongue) { if (onTongue) hiss(1100, 1700, 0.08, 0.13, 2); else hiss(3000, 4300, 0.07, 0.12, 3); },   // "ch-ch"
+    ding: function () { tone(1568, 1568, 0.14, 0.09); tone(2093, 2093, 0.3, 0.09, 'sine', 0.1); },            // sparkle at the end of a pass
+    giggle: function () { for (var i = 0; i < 4; i++) tone(820 + i * 90, 1150 + i * 90, 0.07, 0.1, 'triangle', i * 0.085); },   // it tickles
+    blink: function () { tone(1900, 1300, 0.03, 0.025); },
+    germPop: function () { tone(700, 1900, 0.07, 0.12); hiss(2000, 5000, 0.05, 0.06, 1); },                   // "pip!"
+    eyeGag: function (k) {
+      if (k === 0) tone(720, 250, 0.6, 0.1, 'triangle', 0, 7);                                                // cross-eyed: a wobbly slide down
+      else if (k === 1) tone(250, 1150, 1.35, 0.08, 'sine', 0, 10);                                           // spin: a rising whirl
+      else if (k === 2) { tone(420, 900, 0.7, 0.08, 'sine', 0, 12); tone(900, 420, 0.7, 0.08, 'sine', 0.7, 12); }   // googly: up and back down
+      else for (var i = 0; i < 5; i++) tone(300, 620, 0.12, 0.1, 'sine', i * 0.22);                           // bounce: boing boing boing
+    },
+    germSqueak: function () { tone(1500, 1050, 0.09, 0.05, 'triangle'); },
+    wince: function () { tone(980, 760, 0.3, 0.05, 'triangle', 0, 22); }                                       // a wobbly little squeal
+  };
+  resetGerms();
+  window.addEventListener('pointerdown', audioInit);
+  window.addEventListener('keydown', audioInit);
+
+  // ---------- Camera orbit ----------
+  var target = new THREE.Vector3(0, 0.5, 0);
+  var orbit = { th: 0.25, ph: 1.42, r: 12 };
+  var goal = { th: 0.25, ph: 1.42, r: 12 };
+  var view = { x: 0, y: 0.5 };            // where the camera looks; the app moves this per screen
+  var spin = false;
+  var VIEWS = {
+    front: [0, 1.5], side: [-Math.PI / 2, 1.5], back: [Math.PI, 1.5],
+    side2: [Math.PI / 2, 1.5], top: [0, 0.06], bottom: [0, Math.PI - 0.06]
+  };
+  function nearest(from, to) {
+    var d = (to - from) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return from + d;
+  }
+  var walkBtn = document.getElementById('walk');
+  var runBtn = document.getElementById('run'), jumpBtn = document.getElementById('jump');
+  var gait = 0, walkAmt = 0, runAmt = 0, phase = 0;   // gait: 0 stand, 1 walk, 2 run
+  var jumpT = -1, sqS = 0, armJS = 0, legJ = { w: 0, zL: 0, zR: 0, lL: 0, lR: 0 };
+  var tongueBtn = document.getElementById('tongue'), tongueOut = true, tongueAmt = 1, tongueVel = 0;
+  var gaze = { x: 0, y: 0 }, gazeClock = 1, blinkClock = 2, blinkP = -1, lastMouse = { x: 0, y: 0 }, mouseIdle = 9;
+  var demoBtn = document.getElementById('demo'), brushBtns = document.querySelectorAll('[data-brush]');
+  var brushing = false, brushMode = 0, brushB = 0, brushT = 0;
+  var winceT = -1, winceClock = 2, wince = 0;
+  var extraYaw = 0;                               // an outside routine can turn him on the spot (the dressing twirl)
+  var armPose = { on: 0, a: [0, 0], s: [1, 1], t: [null, null] };   // t: optional [x,y,z] for each hand to reach for
+  var eyeShut = 0;                                // an outside routine can hold his eyes closed (soap!)   // a: forward swing in radians (pi/2 = straight ahead), s: stretch
+  var gagT = -1, gagType = 0, gagClock = 4;
+  var sndStep = true, sndPant = false, sndScrub = 0, sndReturn = false, sndTongue = true, sndLanded = true;
+  function setBrushing(on, mode) {
+    if (on && brushing && mode !== brushMode) brushB = Math.min(brushB, 0.35);   // switching rows: dip the arm, then come back up
+    brushing = on;
+    if (on) { brushMode = mode; brushT = 0; applyGait(0); SFX.brushUp(); if (germRespawn && germsLeft(mode) === 0) resetGerms(mode); }
+    for (var i = 0; i < brushBtns.length; i++) brushBtns[i].classList.toggle('on', on && i === brushMode);
+  }
+  function applyGait(g) {
+    gait = g;
+    walkBtn.classList.toggle('on', gait === 1);
+    runBtn.classList.toggle('on', gait === 2);
+  }
+  function setTongue(out) { tongueOut = out; tongueBtn.classList.toggle('on', out); }
+  function setGait(g) {
+    setBrushing(false);
+    gait = gait === g ? 0 : g;
+    walkBtn.classList.toggle('on', gait === 1);
+    runBtn.classList.toggle('on', gait === 2);
+  }
+  function jump() { if (jumpT < 0) { setBrushing(false); jumpT = 0; SFX.jump(); } }
+  window.addEventListener('keydown', function (e) {
+    if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); jump(); }
+  });
+  document.getElementById('bar').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b === walkBtn) { setGait(1); return; }
+    if (b === runBtn) { setGait(2); return; }
+    if (b === jumpBtn) { jump(); b.blur(); return; }
+    if (b === demoBtn) { startDemo(); b.blur(); return; }
+    if (b.id === 'sound') { soundOn = !soundOn; b.classList.toggle('on', soundOn); b.blur(); return; }
+    if (b.hasAttribute('data-brush')) { var bm = +b.getAttribute('data-brush'); setBrushing(!(brushing && bm === brushMode), bm); b.blur(); return; }
+    if (b === tongueBtn) { tongueOut = !tongueOut; tongueBtn.classList.toggle('on', tongueOut); b.blur(); return; }
+    var v = null; if (!v) return;
+    goal.th = nearest(goal.th, v[0]); goal.ph = v[1];
+  });
+
+  var pointers = {}, pinch = 0, mouse = { x: 0, y: 0 };
+  canvas.addEventListener('pointerdown', function (e) {
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    pinch = 0;
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+    mouse.y = (e.clientY / window.innerHeight) * 2 - 1;
+    var p = pointers[e.pointerId]; if (!p) return;
+    var ids = Object.keys(pointers);
+    if (ids.length === 1) {
+      goal.th -= (e.clientX - p.x) * 0.008;
+      goal.ph = Math.min(Math.PI - 0.06, Math.max(0.06, goal.ph - (e.clientY - p.y) * 0.008));
+    }
+    p.x = e.clientX; p.y = e.clientY;
+    if (ids.length === 2) {
+      var a = pointers[ids[0]], b = pointers[ids[1]];
+      var d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) goal.r = Math.min(24, Math.max(5, goal.r * pinch / d));
+      pinch = d;
+    }
+  });
+  function up(e) { delete pointers[e.pointerId]; pinch = 0; }
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    goal.r = Math.min(24, Math.max(5, goal.r * Math.exp(e.deltaY * 0.001)));
+  }, { passive: false });
+
+  function resize() {
+    var w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.fov = w < h ? 40 : 28;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- Loop ----------
+  var clock = new THREE.Clock();
+  var simT = 0, filming = false;
+
+  // Demo: a scripted 10-second sequence (stand, walk, run + tongue, jump, walk, stop)
+  var demoT = -1;
+  var DEMO = [
+    [1.5, function () { applyGait(1); }],
+    [3.5, function () { applyGait(2); setTongue(true); }],
+    [5.6, function () { jump(); }],
+    [6.85, function () { applyGait(1); }],
+    [8.6, function () { applyGait(0); }],
+    [10.0, function () { demoT = -1; demoBtn.classList.remove('on'); }]
+  ];
+  function startDemo() {
+    setBrushing(false); brushB = 0;
+    applyGait(0); setTongue(false);
+    walkAmt = 0; runAmt = 0; phase = 0; jumpT = -1; sqS = 0; armJS = 0;
+    legJ.w = legJ.zL = legJ.zR = legJ.lL = legJ.lR = 0;
+    tongueAmt = 0; tongueVel = 0;
+    monster.position.z = 0;
+    spin = false;
+    goal.th = orbit.th = 0.62; goal.ph = orbit.ph = 1.38; goal.r = orbit.r = 12.5;
+    gaze.x = gaze.y = 0; gazeClock = 0.8; blinkClock = 1.0; blinkP = -1; mouseIdle = 9;
+    demoT = 0; demoBtn.classList.add('on');
+  }
+  window.__film = { start: function () { filming = true; simT = 0; startDemo(); }, step: function (dt) { tick(dt); } };
+
+  function frame() {
+    if (filming) return;
+    var rawDt = clock.getDelta();
+    tick(Math.min(0.05, rawDt));
+    appTick(Math.min(0.3, rawDt));
+    requestAnimationFrame(frame);
+  }
+  function tick(dt) {
+    simT += dt;
+    var t = simT;
+    if (demoT >= 0) {
+      var prevT = demoT; demoT += dt;
+      for (var di = 0; di < DEMO.length; di++) if (DEMO[di][0] > prevT && DEMO[di][0] <= demoT) DEMO[di][1]();
+    }
+    if (spin) goal.th += dt * 0.6;
+    var k = 1 - Math.exp(-dt * 8);
+    orbit.th += (goal.th - orbit.th) * k;
+    orbit.ph += (goal.ph - orbit.ph) * k;
+    orbit.r += (goal.r - orbit.r) * k;
+    target.x += (view.x - target.x) * k; target.y += (view.y - target.y) * k;
+    var sp = Math.sin(orbit.ph);
+    camera.position.set(
+      target.x + orbit.r * sp * Math.sin(orbit.th),
+      target.y + orbit.r * Math.cos(orbit.ph),
+      target.z + orbit.r * sp * Math.cos(orbit.th)
+    );
+    camera.lookAt(target);
+
+    // idle life: breathing, tongue wag, eyes drifting toward the pointer
+    // gait: legs and arms are bent inside the skin shader; the body bobs, leans and travels forward
+    var k5 = 1 - Math.exp(-dt * 5);
+    walkAmt += ((gait > 0 ? 1 : 0) - walkAmt) * k5;
+    runAmt += ((gait === 2 ? 1 : 0) - runAmt) * k5;
+    var A = walkAmt, r = runAmt;
+    var runF = smooth(0.15, 0.85, r * A);     // 0..1: how much of the running face / panting is on
+    var W = 5.2 + 7.8 * r, STEP = 0.2 + 0.15 * r, LIFT = 0.16 + 0.17 * r, BOB = 0.035 + 0.085 * r;
+    phase += dt * W * A;
+    var sL = Math.sin(phase), cL = Math.cos(phase), bob = BOB * Math.abs(sL) * A;
+    var comp = bob * (1 - 0.7 * r);          // in a run the stance foot leaves the ground too
+
+    // jump: crouch, launch with a stretch, tuck the legs in the air, squash on landing
+    var jy = 0, sq = 0, tongueJ = 0, armT = 0;
+    var legT = { w: 0, zL: 0, zR: 0, lL: 0, lR: 0 };   // airborne leg pose: weight, forward offsets, lifts
+    if (jumpT >= 0) {
+      jumpT += dt;
+      var T0 = 0.22, TA = 0.76, T1 = 0.24;
+      if (jumpT < T0) {
+        sq = 0.2 * Math.sin(jumpT / T0 * Math.PI / 2);
+        armT = -1.1;                                   // wind-up: arms swing back in the crouch
+      } else if (jumpT < T0 + TA) {
+        var u = (jumpT - T0) / TA;
+        jy = 4 * 1.8 * u * (1 - u);
+        armT = u < 0.55 ? 2.7 : 2.7 - 1.9 * smooth(0.55, 1, u);   // throw them up overhead to launch, lower on the way down
+        sq = -0.13 * Math.max(0, 1 - u * 2.2) - 0.05 * Math.max(0, (u - 0.75) * 4);
+        legT.w = 1;
+        if (u < 0.16) {                       // push-off: legs fully stretched, trailing behind
+          legT.zL = legT.zR = -0.17; legT.lL = legT.lR = -0.05;
+        } else if (u < 0.74) {                // hang time: knees up, pedalling like a run in mid-air
+          var kick = Math.sin((u - 0.16) * Math.PI * 2 * 1.9);
+          legT.zL = 0.22 * kick; legT.zR = -0.22 * kick;
+          legT.lL = 0.17 + 0.09 * kick; legT.lR = 0.17 - 0.09 * kick;
+        } else {                              // reach down and slightly forward for the landing
+          legT.zL = legT.zR = 0.1; legT.lL = legT.lR = 0.0;
+        }
+        tongueJ = 0.32 * (1 - 2 * u);
+      } else if (jumpT < T0 + TA + T1) {
+        var v = (jumpT - T0 - TA) / T1;
+        sq = 0.2 * Math.sin(Math.PI * Math.sqrt(v)) * (1 - 0.3 * v);
+        armT = 0.5 * (1 - v);
+      } else {
+        jumpT = -1;
+      }
+    }
+    sqS += (sq - sqS) * (1 - Math.exp(-dt * 28));
+    armJS += (armT - armJS) * (1 - Math.exp(-dt * 20));
+    var kl = 1 - Math.exp(-dt * 22);
+    legJ.w += (legT.w - legJ.w) * kl; legJ.zL += (legT.zL - legJ.zL) * kl; legJ.zR += (legT.zR - legJ.zR) * kl;
+    legJ.lL += (legT.lL - legJ.lL) * kl; legJ.lR += (legT.lR - legJ.lR) * kl;
+    var gw = A * (1 - legJ.w);               // how much of the walk / run cycle the legs still follow
+
+    // foot targets (forward offset + lift) -> hip angle + leg length, so the leg swings instead of shearing
+    function legPose(zf, lift) {
+      var th = Math.asin(Math.max(-0.9, Math.min(0.9, zf / LEG_LEN)));
+      return [th, 1 - (1 - lift / LEG_LEN) / Math.cos(th)];
+    }
+    var pl = legPose(-cL * STEP * gw + legJ.zL, (Math.max(0, sL) * LIFT - comp) * gw + legJ.lL);
+    var pr = legPose(cL * STEP * gw + legJ.zR, (Math.max(0, -sL) * LIFT - comp) * gw + legJ.lR);
+    walkU.uLeg.value.set(pl[0], pl[1], pr[0], pr[1]);
+    var armA = (0.4 + 0.45 * r) * A;
+    var gaitArm = cL * armA * (1 - Math.min(1, Math.abs(armJS)));   // the jump takes over from the walk swing
+    arms[0].rotation.set(-(gaitArm + armJS), 0, 0);
+    arms[1].rotation.set(-(-gaitArm + armJS), 0, 0);   // full reset: the brushing pose must not leave any twist behind
+
+    // footsteps: one sound each time a foot comes down
+    var stepSide = sL >= 0;
+    if (stepSide !== sndStep) { sndStep = stepSide; if (A > 0.35 && legJ.w < 0.3 && jumpT < 0) { if (r > 0.5) SFX.stepRun(); else SFX.stepWalk(); } }
+    var landedNow = !(jumpT >= 0.22 && jumpT < 0.98);       // false only while airborne
+    if (landedNow && !sndLanded) SFX.land();
+    sndLanded = landedNow;
+
+    // brushing: sweep the chosen row with small scrubbing circles, lift off, return, repeat
+    brushB += ((brushing ? 1 : 0) - brushB) * (1 - Math.exp(-dt * 6));
+    var bE = smooth(0.0, 1.0, brushB), scrub = t * 2 * Math.PI * 3.1, BM = BRUSH_MODES[brushMode];
+    brush.visible = bE > 0.5;
+    if (bE > 0.002) {
+      brushT += dt;
+      var BACK = 0.8, tau = brushT % (BM.sweep + BACK), sweepP, off = 0;
+      if (tau < BM.sweep) sweepP = tau / BM.sweep;
+      else { var rb = (tau - BM.sweep) / BACK; sweepP = 1 - smooth(0, 1, rb); off = 0.09 * Math.sin(Math.PI * rb); }
+      var returning = off > 0, bq = brushTarget(BM, sweepP);
+      if (!returning) {
+        if (BM.tongue) bq[0] += 0.05 * Math.sin(scrub); else { bq[0] += 0.03 * Math.sin(scrub); bq[1] += 0.025 * Math.cos(scrub); }
+      }
+      var bp = brushPose(bq[0], bq[1], bq[2] + BM.n * off, BM.n, brushAngle(BM, sweepP), BM.L, BM.R);
+      bvA.set(bp.H[0] - SHOULDER.x, bp.H[1] - SHOULDER.y, bp.H[2] - SHOULDER.z).normalize();
+      qBrush.setFromUnitVectors(ARM_AXIS, bvA);
+      arms[1].quaternion.slerp(qBrush, bE);
+      bvX.set(bp.X[0], bp.X[1], bp.X[2]); bvZ.set(bp.Z[0], bp.Z[1], bp.Z[2]); bvY.crossVectors(bvZ, bvX);
+      brush.quaternion.setFromRotationMatrix(brushM.makeBasis(bvX, bvY, bvZ));
+      brush.position.set(bp.P[0], bp.P[1], bp.P[2]);
+      brush.scale.setScalar(Math.max(0.001, BRUSH_SIZE * smooth(0.5, 0.95, bE)));
+      fist.position.x = BM.L / BRUSH_SIZE;
+    }
+    armMesh[1].scale.y = 1 + (BM.R / ARM_REACH - 1) * bE;      // stretch out to the planned reach, back to normal after
+    // an outside routine (making the bed, in the app) can take over both arms: forward angle and stretch
+    if (armPose.on > 0.001) {
+      for (var ai = 0; ai < 2; ai++) {
+        var aimAt = armPose.t[ai], armStretch = armPose.s[ai];
+        if (aimAt) {                         // reach the hand to a point in body space, stretching or shrinking the arm to fit
+          var sd = ai ? 1 : -1;              // the left arm's pivot is mirrored, so flip x into its own space
+          bvA.set((aimAt[0] - sd * SHOULDER.x) * sd, aimAt[1] - SHOULDER.y, aimAt[2] - SHOULDER.z);
+          armStretch = Math.min(1.95, Math.max(0.7, bvA.length() / 0.72));
+          qBrush.setFromUnitVectors(ARM_AXIS, bvA.normalize());
+          arms[ai].quaternion.slerp(qBrush, armPose.on);
+        } else arms[ai].rotation.set(arms[ai].rotation.x * (1 - armPose.on) - armPose.a[ai] * armPose.on, 0, 0);
+        armMesh[ai].scale.y = (ai === 1 ? armMesh[1].scale.y : 1) * (1 + (armStretch - 1) * armPose.on);
+      }
+    } else armMesh[0].scale.y = 1;
+    if (bE > 0.002) {
+      // sounds: a "ch" on every half scrub, a sparkle when a pass ends, giggles when the tongue is tickled
+      var half = Math.floor(scrub / Math.PI);
+      if (half !== sndScrub) { sndScrub = half; if (bE > 0.8 && !returning) SFX.scrub(BM.tongue); }
+      if (bE > 0.8 && !returning) scrubGerms(brushMode, bq[0], bq[1], brushMode * 1000 + Math.floor(brushT / (BM.sweep + BACK)));
+      if (returning && !sndReturn && bE > 0.8) { if (BM.tongue) SFX.giggle(); else SFX.ding(); }
+      sndReturn = returning;
+    }
+
+    updateGerms(t, dt, walkU.uMouth.value);
+    // every few seconds of brushing he scrunches his face up: eyes squeezed shut, a little shiver
+    wince = 0;
+    if (brushing && bE > 0.8) {
+      winceClock -= dt;
+      if (winceClock <= 0 && winceT < 0) { winceT = 0; winceClock = 2.6 + Math.random() * 3; SFX.wince(); }
+    }
+    if (winceT >= 0) { winceT += dt / 1.0; wince = Math.pow(Math.sin(Math.PI * Math.min(1, winceT)), 0.5); if (winceT >= 1) winceT = -1; }
+
+    // travel: move forward at the gait's ground speed, waddle and lean; camera, light and floor follow
+    monster.position.z += dt * A * A * (2 * STEP * W / Math.PI) * (1 + 0.3 * r);
+    monster.rotation.z = -0.035 * sL * A * (1 - 0.4 * r) + 0.014 * Math.sin(t * 46) * wince;
+    monster.rotation.y = -0.07 * cL * A * (1 + 0.5 * r) + extraYaw;
+    monster.rotation.x = (0.03 + 0.14 * r) * A;
+    var mz = monster.position.z;
+    target.z = mz;
+    key.position.z = 6 + mz; key.target.position.z = mz;
+    ground.position.z = mz;
+    dots.position.z = Math.round(mz / DOT_SP) * DOT_SP;   // the dot grid re-centres in whole steps, so the dots themselves stay put on the floor
+
+    // breathing + squash and stretch, keeping the feet planted while the body scales
+    var br = Math.sin(t * 1.8);
+    var pantB = runF * 0.6 * Math.sin(t * 2 * Math.PI * 1.7 + 0.6);
+    var sy = (1 + br * 0.012 * (1 - runF) - pantB * 0.006) * (1 - sqS), sxz = (1 - br * 0.006 * (1 - runF) + pantB * 0.014) * (1 + sqS * 0.6);
+    monster.scale.set(sxz, sy, sxz);
+    monster.position.y = -FOOT_Y * sy + bob + jy;
+    // tongue in / out: a springy slurp back to its root inside the mouth
+    // running: tongue goes in, the mouth half closes and he pants - a soft open/close with a small chest pump
+    var pant = Math.sin(t * 2 * Math.PI * 1.7);
+    // gentle panting on the run; in the air the mouth drops open a little wider than its normal shape
+    var mouthC = runF * (0.5 + 0.045 * pant) * (1 - legJ.w) - 0.2 * legJ.w;
+    mouthC = mouthC * (1 - bE) + BM.open * bE;  // brushing: mouth held open (wider for the back of the teeth)
+    walkU.uMouth.value = mouthC;
+    teeth.forEach(function (o) { o.m.position.y = o.y - (o.y - MOUTH_Y) * mouthC; });
+    tongueRoot.position.y = 0.03 - (0.03 - MOUTH_Y) * mouthC - 0.035 * runF;
+    var tongueWant = brushing ? !!BM.tongue : (tongueOut && runF < 0.3);     // tongue brushing sticks it out; teeth brushing pulls it in
+    if (tongueWant !== sndTongue) { sndTongue = tongueWant; if (tongueWant) SFX.tongueOut(); else SFX.tongueIn(); }
+    var pantUp = pant > 0; if (pantUp && !sndPant && runF > 0.6 && legJ.w < 0.3) SFX.pant(); sndPant = pantUp;
+    tongueVel += (((tongueWant ? 1 : 0) - tongueAmt) * 140 - tongueVel * 15) * dt;
+    tongueAmt += tongueVel * dt;
+    var tOut = Math.max(0, Math.min(1.15, tongueAmt));
+    var tIn = 1 - Math.min(1, tOut), tS = 0.5 + 0.5 * tOut;
+    tongueRoot.scale.set(tS, tS * (1 - 0.6 * tIn), tS);    // pulled in, it lies flat on the floor of the mouth
+    tongueRoot.rotation.x = 0.1 * tIn;                     // tip angled down, away from the teeth
+    tongue.rotation.z = (0.05 * Math.sin(t * 2.3) + (brushing && BM.tongue ? 0.05 * Math.sin(scrub) * bE : 0)) * tOut;
+    tongue.rotation.x = (0.03 * Math.sin(t * 1.8 + 1) + 0.1 * r * A * Math.sin(phase * 2) + tongueJ) * tOut;
+    // eyes: look around in quick darts (or follow the pointer while it is moving), and blink
+    if (mouse.x !== lastMouse.x || mouse.y !== lastMouse.y) { lastMouse.x = mouse.x; lastMouse.y = mouse.y; mouseIdle = 0; }
+    mouseIdle += dt;
+    gazeClock -= dt;
+    if (gazeClock <= 0) {
+      var centre = Math.random() < 0.3;
+      gaze.x = centre ? 0 : (Math.random() * 2 - 1) * 0.34;
+      gaze.y = centre ? 0 : (Math.random() * 2 - 1) * 0.5;
+      gazeClock = 0.5 + Math.random() * 2.2;
+      if (Math.random() < 0.3 && blinkP < 0) blinkClock = 0;      // people often blink as they shift gaze
+    }
+    var gx = mouseIdle < 1.5 ? mouse.y * 0.3 : gaze.x, gy = mouseIdle < 1.5 ? mouse.x * 0.45 : gaze.y;
+    // running face: lids come down and slant inwards into a frown, eyes lock forward
+    var frown = smooth(0.15, 0.85, r * A);
+    gx = gx * (1 - frown) + 0.1 * frown; gy *= 1 - frown;
+    gx = gx * (1 - bE) + 0.2 * bE; gy *= 1 - 0.8 * bE;          // watching the brush
+    var kg = 1 - Math.exp(-dt * 16);
+    blinkClock -= dt;
+    if (blinkClock <= 0 && blinkP < 0) { blinkP = 0; SFX.blink(); }
+    var blink = 0;
+    if (blinkP >= 0) {
+      blinkP += dt / 0.2;
+      blink = blinkP < 0.4 ? smooth(0, 0.4, blinkP) : 1 - smooth(0.4, 1, blinkP);
+      if (blinkP >= 1) { blinkP = -1; blink = 0; blinkClock = Math.random() < 0.18 ? 0.1 : 1.6 + Math.random() * 3.4; }
+    }
+    // eye gags: every so often, at random, the pupils do something silly with a noise to match
+    gagClock -= dt;
+    if (gagClock <= 0 && gagT < 0 && wince < 0.05 && blinkP < 0) {
+      gagT = 0; gagType = Math.floor(Math.random() * 4); gagClock = 5 + Math.random() * 7;
+      SFX.eyeGag(gagType);
+    }
+    var gagG = 0, GAG_DUR = [1.3, 1.5, 1.5, 1.2][gagType];
+    if (gagT >= 0) {
+      gagT += dt;
+      var gu = gagT / GAG_DUR;
+      gagG = smooth(0, 0.12, gu) * (1 - smooth(0.85, 1, gu));
+      if (gu >= 1) gagT = -1;
+    }
+    eyes.forEach(function (e) {
+      var tx = e.base.x * 0.55 * (1 - frown) + gx, ty = e.base.y * 0.55 * (1 - frown) + gy;
+      e.pivot.rotation.x += (tx - e.pivot.rotation.x) * kg;
+      e.pivot.rotation.y += (ty - e.pivot.rotation.y) * kg;
+      if (gagG > 0) {
+        var gax = 0, gay = 0, gang = gagT * 11;
+        if (gagType === 0) { gax = 0.12 + 0.025 * Math.sin(gagT * 40); gay = -e.s * 0.5; }              // cross-eyed, with a tremble
+        else if (gagType === 1) { gax = 0.36 * Math.sin(gang); gay = 0.45 * Math.cos(gang); }           // both pupils spin round together
+        else if (gagType === 2) { gax = 0.36 * Math.sin(gang * e.s); gay = 0.45 * Math.cos(gang); }     // googly: each spins its own way
+        else { gax = 0.4 * Math.sin(gagT * 14) * e.s; }                                                  // one up, one down, bouncing
+        e.pivot.rotation.x = e.pivot.rotation.x * (1 - gagG) + gax * gagG;
+        e.pivot.rotation.y = e.pivot.rotation.y * (1 - gagG) + gay * gagG;
+      }
+      e.lid.rotation.x = -Math.PI / 2 + Math.max(blink, 0.37 * frown, 0.86 * wince, 0.9 * eyeShut) * Math.PI;   // squeezed nearly shut in a wince
+      e.lid.rotation.z = e.s * 0.42 * Math.max(frown, wince) * (1 - blink);
+    });
+
+    renderer.render(scene, camera);
+  }
+
+  // ====================== The app: guided two-minute brushing ======================
+  var $ = function (id) { return document.getElementById(id); };
+  var STAR = '<svg class="star" viewBox="0 0 24 24"><path fill="#ffb800" d="M12 1.8l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.6 5.700 21.2l1.5-7.1L1.800 9.2 9 8.400z"/></svg>';
+  var T = {
+    en: {
+      title: 'Morning with Zubby', lead: 'Pick a job and copy Zubby.',
+      start: 'Brush teeth · 2 min', startBed: 'Make the bed · 40 sec', startDress: 'Get dressed · 40 sec', startWash: 'Wash face · 40 sec', startHair: 'Comb hair · 40 sec', pause: 'Pause', resume: 'Keep going', skip: 'Next step', home: 'Home', again: 'Brush again',
+      doneTitle: { teeth: 'Sparkling clean!', bed: 'Bed is made!', dress: 'All dressed!', wash: 'Fresh face!', hair: 'Looking sharp!' }, stars: function (n) { return n === 0 ? 'Earn a star for every job you finish' : n === 1 ? '1 star earned' : n + ' stars earned'; },
+      stepOf: function (i, n) { return 'Step ' + i + ' of ' + n; },
+      steps: {
+        prep: ['Get ready', 'Hi, I am Zubby! Put a little toothpaste on your brush. A blob the size of a pea is enough.'],
+        topFront: ['Top teeth, front', 'Start with your top teeth. Brush the front in tiny circles, from one side to the other.'],
+        topBack: ['Top teeth, inside', 'Now the inside of your top teeth. Open wide, like a hippo!'],
+        botFront: ['Bottom teeth, front', 'Down to the bottom teeth. Tiny circles on the front, side to side.'],
+        botBack: ['Bottom teeth, inside', 'Now the inside of your bottom teeth. You are almost there!'],
+        tongue: ['Tongue', 'Do not forget your tongue! Brush it gently. Hee hee, it tickles!'],
+        bedPrep: ['Get ready', 'Time to make the bed! Stand next to your bed.'],
+        bedShake: ['Shake the blanket', 'Grab your blanket and give it a big shake!'],
+        bedPull: ['Pull it up', 'Now pull the blanket all the way up to the top of the bed.'],
+        bedSmooth: ['Smooth it', 'Smooth out the wrinkles with your hands. Pat, pat, pat!'],
+        bedPillow: ['Pillow', 'Fluff up your pillow and put it on top.'],
+        dressPrep: ['Get ready', 'Time to get dressed! Your clothes are waiting for you.'],
+        dressShirt: ['T-shirt', 'T-shirt first. Head through the big hole, then one arm, then the other!'],
+        dressShorts: ['Shorts', 'Now your shorts. One leg, then the other, and pull them up!'],
+        dressSocks: ['Socks', 'Socks time! One sock, two socks.'],
+        dressLook: ['Look at you', 'Give a twirl. Look at you, all dressed and ready!'],
+        washPrep: ['Get ready', 'Time to wash your face! Turn on the tap. The water should be warm, not hot.'],
+        washWet: ['Splash', 'Scoop up the water with both hands and splash your face!'],
+        washSoap: ['Soap', 'Now a little soap. Close your eyes and rub your cheeks, nose and forehead.'],
+        washRinse: ['Rinse', 'Rinse it all off. Bye-bye, bubbles!'],
+        washDry: ['Dry', 'Turn off the tap and pat your face dry with a towel.'],
+        hairPrep: ['Get ready', 'Look at that bed hair! Grab your comb.'],
+        hairFront: ['Front', 'Start at the front. Comb slowly, from the roots to the tips.'],
+        hairSides: ['Top', 'Now the top of your head. Be gentle with the tangles.'],
+        hairBack: ['Back', 'Turn around. Do not forget the back of your head!'],
+        hairLook: ['Smile', 'All smooth! Give yourself a big smile.']
+      },
+      cheer: ['Keep going, you are doing great!', 'Nice and gentle. Do not press too hard.', 'Wow, look at those teeth shine!', 'Tiny circles, just like me!'],
+      paused: 'Paused. Tap keep going when you are ready.',
+      done: { teeth: 'Spit out the toothpaste and rinse your brush. Great job! Your teeth are sparkling clean!', bed: 'Your bed looks so cosy. Great job!', dress: 'You got dressed all by yourself. Great job!', wash: 'Fresh and clean. Great job!', hair: 'Your hair looks great. Great job!' }
+    },
+    ru: {
+      title: 'Утро с Зубби', lead: 'Выбери дело и повторяй за Зубби.',
+      start: 'Чистить зубы · 2 мин', startBed: 'Заправить кровать · 40 сек', startDress: 'Одеться · 40 сек', startWash: 'Умыться · 40 сек', startHair: 'Причесаться · 40 сек', pause: 'Пауза', resume: 'Продолжить', skip: 'Дальше', home: 'Домой', again: 'Ещё раз',
+      doneTitle: { teeth: 'Зубки сияют!', bed: 'Кровать заправлена!', dress: 'Всё надето!', wash: 'Личико чистое!', hair: 'Красота!' }, stars: function (n) {
+        if (n === 0) return 'За каждое дело ты получаешь звезду';
+        var m10 = n % 10, m100 = n % 100, w = (m10 === 1 && m100 !== 11) ? 'звезда' : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? 'звезды' : 'звёзд';
+        return n + ' ' + w;
+      },
+      stepOf: function (i, n) { return 'Шаг ' + i + ' из ' + n; },
+      steps: {
+        prep: ['Готовимся', 'Привет, я Зубби! Выдави на щётку немного пасты. Хватит капельки размером с горошину.'],
+        topFront: ['Верхние зубы, снаружи', 'Начинаем с верхних зубов. Чистим снаружи маленькими кружочками, от края до края.'],
+        topBack: ['Верхние зубы, изнутри', 'Теперь верхние зубы изнутри. Открой рот широко, как бегемот!'],
+        botFront: ['Нижние зубы, снаружи', 'Переходим к нижним зубам. Маленькие кружочки снаружи, от края до края.'],
+        botBack: ['Нижние зубы, изнутри', 'Теперь нижние зубы изнутри. Осталось совсем чуть-чуть!'],
+        tongue: ['Язык', 'Не забудь про язык! Чисти его нежно. Хи-хи, щекотно!'],
+        bedPrep: ['Готовимся', 'Пора заправить кровать! Встань рядом со своей кроватью.'],
+        bedShake: ['Встряхни одеяло', 'Возьми одеяло и хорошенько встряхни его!'],
+        bedPull: ['Натяни одеяло', 'Теперь натяни одеяло до самого изголовья.'],
+        bedSmooth: ['Разгладь', 'Разгладь складочки руками. Хлоп, хлоп, хлоп!'],
+        bedPillow: ['Подушка', 'Взбей подушку и положи её сверху.'],
+        dressPrep: ['Готовимся', 'Пора одеваться! Одежда уже ждёт тебя.'],
+        dressShirt: ['Футболка', 'Сначала футболка. Голову в большую дырку, потом одну руку, потом другую!'],
+        dressShorts: ['Шорты', 'Теперь шорты. Одна нога, потом другая, и подтяни!'],
+        dressSocks: ['Носки', 'Теперь носки! Один носок, второй носок.'],
+        dressLook: ['Посмотри на себя', 'Покружись. Посмотри на себя: всё надето, можно идти!'],
+        washPrep: ['Готовимся', 'Пора умываться! Открой кран. Вода должна быть тёплой, не горячей.'],
+        washWet: ['Вода', 'Набери воды в ладошки и умой лицо!'],
+        washSoap: ['Мыло', 'Теперь немного мыла. Закрой глаза и потри щёки, нос и лоб.'],
+        washRinse: ['Смываем', 'Смой всё водой. Пока-пока, пузырьки!'],
+        washDry: ['Полотенце', 'Закрой кран и промокни лицо полотенцем.'],
+        hairPrep: ['Готовимся', 'Ну и причёска после сна! Бери расчёску.'],
+        hairFront: ['Спереди', 'Начни спереди. Веди расчёску медленно, от корней до кончиков.'],
+        hairSides: ['Макушка', 'Теперь макушка. С колтунами поаккуратнее.'],
+        hairBack: ['Затылок', 'Повернись. Не забудь про затылок!'],
+        hairLook: ['Улыбка', 'Гладко и красиво! Улыбнись себе.']
+      },
+      cheer: ['Продолжай, у тебя отлично получается!', 'Чисти нежно, не дави слишком сильно.', 'Ух ты, как блестят зубки!', 'Маленькие кружочки, прямо как у меня!'],
+      paused: 'Пауза. Нажми «Продолжить», когда будешь готов.',
+      done: { teeth: 'Сплюнь пасту и сполосни щётку. Молодец! Твои зубки сияют чистотой!', bed: 'Кровать выглядит так уютно. Молодец!', dress: 'Вся одежда на месте. Молодец!', wash: 'Чисто и свежо. Молодец!', hair: 'Причёска что надо. Молодец!' }
+    }
+  };
+  var TASKS = {
+    teeth: [ { key: 'prep', dur: 6, mode: -1 }, { key: 'topFront', dur: 25, mode: 0 }, { key: 'topBack', dur: 25, mode: 1 },
+             { key: 'botFront', dur: 25, mode: 2 }, { key: 'botBack', dur: 25, mode: 3 }, { key: 'tongue', dur: 14, mode: 4 } ],   // 120 seconds
+    bed:   [ { key: 'bedPrep', dur: 5, bed: true }, { key: 'bedShake', dur: 8, bed: true }, { key: 'bedPull', dur: 9, bed: true },
+             { key: 'bedSmooth', dur: 9, bed: true }, { key: 'bedPillow', dur: 9, bed: true } ],                                    // 40 seconds
+    dress: [ { key: 'dressPrep', dur: 5, dress: true }, { key: 'dressShirt', dur: 10, dress: true }, { key: 'dressShorts', dur: 9, dress: true },
+             { key: 'dressSocks', dur: 9, dress: true }, { key: 'dressLook', dur: 7, dress: true } ],                               // 40 seconds
+    wash:  [ { key: 'washPrep', dur: 5, wash: true }, { key: 'washWet', dur: 8, wash: true }, { key: 'washSoap', dur: 9, wash: true },
+             { key: 'washRinse', dur: 9, wash: true }, { key: 'washDry', dur: 9, wash: true } ],                                    // 40 seconds
+    hair:  [ { key: 'hairPrep', dur: 5, hair: true }, { key: 'hairFront', dur: 9, hair: true }, { key: 'hairSides', dur: 9, hair: true },
+             { key: 'hairBack', dur: 9, hair: true }, { key: 'hairLook', dur: 8, hair: true } ]                                     // 40 seconds
+  };
+  var task = 'teeth', STEPS = TASKS.teeth, TOTAL = 120;
+  var lang = 'en', stars = 0, screen = 'home', stepI = 0, stepT = 0, paused = false, cheered = false, lastSec = -1, beat = 0, beatT = 0, partyT = -1;
+  function store(k, v) { try { if (v === undefined) return window.localStorage.getItem(k); window.localStorage.setItem(k, v); } catch (e) { return null; } }
+  try { lang = (store('zubby-lang') || ((navigator.language || 'en').slice(0, 2) === 'ru' ? 'ru' : 'en')) === 'ru' ? 'ru' : 'en'; } catch (e) {}
+  stars = parseInt(store('zubby-stars') || '0', 10) || 0;
+
+  // voice: the browser's own speech in the chosen language, pitched up a little; captions always show the same words
+  function speak(text) {
+    if (!soundOn) return;
+    try {
+      var ss = window.speechSynthesis; if (!ss || !window.SpeechSynthesisUtterance) return;
+      ss.cancel();
+      var u = new SpeechSynthesisUtterance(text), vs = ss.getVoices() || [], pick = null;
+      u.lang = lang === 'ru' ? 'ru-RU' : 'en-US';
+      for (var i = 0; i < vs.length; i++) if (vs[i].lang && vs[i].lang.toLowerCase().indexOf(lang) === 0) { pick = vs[i]; if (vs[i].localService) break; }
+      if (pick) u.voice = pick;
+      u.pitch = 1.35; u.rate = 0.95; u.volume = 1;
+      ss.speak(u);
+    } catch (e) {}
+  }
+  function hush() { try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {} }
+  function say(text) { $('caption').textContent = text; speak(text); }
+
+  function paint() {                       // (re)write every label in the current language
+    var d = T[lang], nodes = document.querySelectorAll('[data-t]');
+    for (var i = 0; i < nodes.length; i++) nodes[i].textContent = d[nodes[i].getAttribute('data-t')];
+    document.documentElement.lang = lang;
+    $('lang-en').setAttribute('aria-pressed', lang === 'en'); $('lang-ru').setAttribute('aria-pressed', lang === 'ru');
+    $('starcount').textContent = d.stars(stars);
+    $('pause').textContent = paused ? d.resume : d.pause;
+    if (screen === 'session') { $('stepname').textContent = d.steps[STEPS[stepI].key][0]; $('caption').textContent = paused ? d.paused : d.steps[STEPS[stepI].key][1]; $('count').textContent = d.stepOf(stepI + 1, STEPS.length); }
+    $('donetitle').textContent = d.doneTitle[task];
+    if (screen === 'done') $('donetext').textContent = d.done[task];
+  }
+  function show(name) {
+    screen = name;
+    $('home').hidden = name !== 'home'; $('sess').hidden = name !== 'session'; $('done').hidden = name !== 'done';
+    bedWanted = name !== 'home' && task === 'bed';
+    dressWanted = name !== 'home' && task === 'dress';
+    washWanted = name !== 'home' && task === 'wash';
+    hairWanted = name !== 'home' && task === 'hair';
+    if (bedWanted) { view.x = 0; view.y = 0.9; goal.r = 15.5; goal.th = 0.2; goal.ph = 1.2; }             // further back and higher, to see the whole bed top
+    else if (hairWanted) { view.x = 0.15; view.y = 1.75; goal.r = 9.8; goal.th = 0.25; goal.ph = 1.32; }    // looking a little down onto the top of his head
+    else if (washWanted) { view.x = 0; view.y = 1.25; goal.r = 10.5; goal.th = 0.22; goal.ph = 1.38; }      // sink in front, face above it
+    else if (dressWanted) { view.x = 0.6; view.y = 1.2; goal.r = 12; goal.th = 0.25; goal.ph = 1.42; }     // room on the right for the stool of clothes
+    else if (name === 'session') { view.x = 0; view.y = 1.36; goal.r = 9.6; goal.th = 0.3; goal.ph = 1.45; }   // closer: the card is small now
+    else { view.x = 0; view.y = 0.5; goal.r = 12; goal.th = 0.25; goal.ph = 1.42; }
+    paint();
+  }
+  function enterStep(i) {
+    stepI = i; stepT = 0; cheered = false; lastSec = -1;
+    var st = STEPS[i], d = T[lang], bars = $('steps').children;
+    for (var k = 0; k < bars.length; k++) { bars[k].className = k < i ? 'done' : ''; bars[k].firstChild.style.transform = ''; }
+    $('stepname').textContent = d.steps[st.key][0];
+    $('count').textContent = d.stepOf(i + 1, STEPS.length);
+    if (st.mode >= 0) setBrushing(true, st.mode); else { setBrushing(false); setTongue(!!(st.bed || st.dress || st.hair)); }
+    if (st.bed) { bedPhase = st.key; bedT = 0; bedCue = -1; }
+    if (st.dress) { dressPhase = st.key; dressT = 0; dressCue = 0; }
+    if (st.wash) { washPhase = st.key; washT = 0; washCue = 0; }
+    if (st.hair) { hairPhase = st.key; hairT = 0; hairCue = -1; }
+    if (i > 0) SFX.ding();
+    say(d.steps[st.key][1]);
+  }
+  function startSession(which) {
+    if (typeof which === 'string') task = which;
+    STEPS = TASKS[task]; TOTAL = STEPS.reduce(function (a, st) { return a + st.dur; }, 0);
+    audioInit(); paused = false; partyT = -1;
+    if (task === 'teeth') resetGerms();    // a fresh crowd of germs to scrub away
+    else if (task === 'bed') { bedPhase = 'bedPrep'; bedT = 0; }
+    else if (task === 'dress') { buildClothes(); dressPhase = 'dressPrep'; dressT = 0; dressCue = 0; }
+    else if (task === 'wash') { washPhase = 'washPrep'; washT = 0; washCue = 0; washReset(); }
+    else { hairPhase = 'hairPrep'; hairT = 0; hairCue = -1; messUpHair(); }
+    $('steps').innerHTML = STEPS.map(function () { return '<i><b></b></i>'; }).join('');
+    applyGait(0);
+    show('session'); enterStep(0);
+  }
+  function finish() {
+    setBrushing(false); setTongue(true);
+    if (task === 'teeth') clearGerms(); else if (task === 'bed') { bedPhase = 'bedDone'; bedT = 0; } else if (task === 'dress') { dressPhase = 'dressDone'; dressT = 0; } else if (task === 'wash') { washPhase = 'washDone'; washT = 0; } else { hairPhase = 'hairDone'; hairT = 0; }
+    stars += 1; store('zubby-stars', String(stars));
+    $('bigstars').innerHTML = STAR + STAR + STAR;
+    show('done'); speak(T[lang].done[task]);
+    [523, 659, 784, 1047].forEach(function (f, i) { tone(f, f, 0.22, 0.16, 'triangle', i * 0.13); });   // ta-da!
+    partyT = 0; confetti();
+  }
+  function confetti() {
+    var cols = ['#ff8f1f', '#12c4b8', '#f2588c', '#ffd019', '#2a2452'];
+    for (var i = 0; i < 36; i++) {
+      var b = document.createElement('div'); b.className = 'bit';
+      b.style.left = (Math.random() * 100) + '%'; b.style.background = cols[i % cols.length];
+      b.style.animationDuration = (1.8 + Math.random() * 1.6) + 's'; b.style.animationDelay = (Math.random() * 0.6) + 's';
+      document.body.appendChild(b);
+      (function (el) { setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 4500); })(b);
+    }
+  }
+  function clockText(sec) { sec = Math.max(0, Math.ceil(sec)); return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2); }
+
+
+  // ====================== Making the bed ======================
+  // The bed stands between Zubby and the camera, side-on, so he works across it facing us.
+  // Everything is driven from (phase, time in phase), so pausing simply freezes it.
+  var BED = { L: 3.4, W: 2.0, top: 0.85, z: 2.05 }, bed = new THREE.Group(), bedWanted = false, bedIn = 0, bedPhase = 'bedPrep', bedT = 0, bedCue = -1;
+  var blanket, blanketPos, pillow, BL_NU = 40, BL_NV = 16;
+  (function () {
+    var wood = vinyl('#f3a659', { roughness: 0.5, clearcoat: 0.2 }), linen = vinyl('#f6f3ff', { roughness: 0.8, clearcoat: 0 });
+    function part(geo, mat, x, y, z) { var m = add(new THREE.Mesh(geo, mat), bed); m.position.set(x, y, z); m.receiveShadow = true; return m; }
+    part(softBox(BED.L / 2 + 0.1, 0.17, BED.W / 2 + 0.08, 0.2), wood, 0, 0.37, 0);                    // frame
+    part(softBox(BED.L / 2 + 0.02, 0.19, BED.W / 2, 0.3), linen, 0, BED.top - 0.19, 0);               // mattress
+    part(softBox(0.09, 0.72, BED.W / 2 + 0.08, 0.3), wood, BED.L / 2 + 0.13, 0.95, 0);                // headboard (viewer's right)
+    part(softBox(0.09, 0.42, BED.W / 2 + 0.08, 0.3), wood, -BED.L / 2 - 0.13, 0.62, 0);               // footboard
+    [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(function (c) {
+      part(new THREE.CylinderGeometry(0.1, 0.08, 0.24, 16), wood, c[0] * (BED.L / 2 - 0.05), 0.12, c[1] * (BED.W / 2 - 0.1));
+    });
+    pillow = part(softBox(0.5, 0.15, 0.36, 0.55), vinyl('#fffdf2', { roughness: 0.75, clearcoat: 0 }), 0, 0, 0);
+    // blanket: a grid of points re-shaped every frame (bunched-up folds -> shaken waves -> flat), coral with a cream turn-down
+    var g = new THREE.PlaneGeometry(1, 1, BL_NU, BL_NV), n = g.attributes.position.count, cols = new Float32Array(n * 3);
+    var coral = col('#ff7d8f'), cream = col('#fff3d6');
+    for (var i = 0; i < n; i++) { var u = (i % (BL_NU + 1)) / BL_NU, c = u > 0.86 ? cream : coral; cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    blanket = add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })), bed);
+    blanket.receiveShadow = true; blanket.frustumCulled = false;
+    blanketPos = g.attributes.position;
+    bed.visible = false;
+    scene.add(bed);
+  })();
+  // cover: how far up the bed the blanket reaches (0.38 = bunched at the foot, 1 = pulled up); wr: wrinkles; shake: wave strength
+  function shapeBlanket(cover, wr, shake, tt) {
+    var reach = (BED.L - 0.8) * cover, k = 0;
+    for (var j = 0; j <= BL_NV; j++) for (var i = 0; i <= BL_NU; i++, k++) {
+      var u = i / BL_NU, v = j / BL_NV * 2 - 1;
+      var zr = v * (BED.W / 2 + 0.32), over = Math.max(0, Math.abs(zr) - BED.W / 2), flat = 1 - Math.min(1, over / 0.12);
+      var fold = (1 - cover) * 0.75 * Math.pow(Math.abs(Math.sin(u * Math.PI * 4.5)), 0.8)
+               + wr * 0.045 * (Math.sin(u * 23 + v * 5) + Math.sin(u * 11 - v * 9 + 1.3) + 1.6)
+               + shake * 0.24 * (0.5 + 0.5 * Math.sin(u * 9 - tt * 16)) * (0.3 + 0.7 * u);
+      blanketPos.setXYZ(k, -BED.L / 2 + 0.02 + reach * u, BED.top + 0.035 + fold * flat - over * 0.95, (zr < 0 ? -1 : 1) * Math.min(Math.abs(zr), BED.W / 2 + 0.035));
+    }
+    blanketPos.needsUpdate = true;
+    blanket.geometry.computeVertexNormals();
+  }
+  var BEDSFX = {
+    fwup: function () { hiss(260, 900, 0.2, 0.13, 1); },                                   // blanket flapping
+    slide: function () { hiss(500, 1700, 0.9, 0.06, 2); tone(200, 420, 0.9, 0.05); },      // blanket sliding up
+    pat: function () { hiss(380, 150, 0.1, 0.2, 1); tone(170, 85, 0.1, 0.16); },           // pat / pof
+    whee: function () { tone(400, 1300, 0.45, 0.14); },                                    // pillow toss
+    plop: function () { tone(240, 70, 0.22, 0.3); hiss(500, 200, 0.12, 0.12, 1); }
+  };
+  function mix(a, b, t) { return a + (b - a) * t; }
+  function bedTick(dt, run) {
+    bedIn += ((bedWanted ? 1 : 0) - bedIn) * (1 - Math.exp(-dt * 5));
+    var k = 1 - Math.exp(-dt * 6);
+    bed.visible = bedIn > 0.01;
+    bed.position.set(0, -3.4 * (1 - smooth(0, 1, bedIn)), monster.position.z + BED.z);
+    if (!bedWanted) {                      // off duty: arms and position ease back to normal
+      if (!dressWanted && !washWanted && !hairWanted) armPose.on += (0 - armPose.on) * k;
+      monster.position.x += (0 - monster.position.x) * k;
+      return;
+    }
+    if (run) bedT += dt;
+    var ph = bedPhase, tt = bedT, DUR = { bedPrep: 5, bedShake: 8, bedPull: 9, bedSmooth: 9, bedPillow: 9, bedDone: 5 }[ph], u = Math.min(1, tt / DUR);
+    var cover = 0.38, wr = 1, shake = 0, mx = 0, aL = 0, aR = 0, st = 1, armOn = 0, cue = -1;
+    // pillow: starts dumped crooked at the head of the bed
+    var HOME = [1.22, BED.top + 0.17, 0.0], MESSY = [1.2, BED.top + 0.3, 0.3];
+    var px = MESSY[0], py = MESSY[1], pz = MESSY[2], prx = 0.3, pry = 0.7, prz = -0.35, psq = 1;
+    if (ph === 'bedPrep') { mx = -0.3 * smooth(0, 1, u); }
+    else if (ph === 'bedShake') {
+      mx = -0.75; armOn = 1; st = 1.3; shake = smooth(0, 0.15, u) * (1 - smooth(0.88, 1, u));
+      var sw = Math.sin(tt * 2 * Math.PI * 2.6); aL = aR = 1.15 + 0.4 * sw * shake;
+      wr = 1 - 0.3 * u; cover = 0.38 + 0.03 * sw * shake; cue = Math.floor(tt * 2.6);
+      if (cue !== bedCue && shake > 0.5 && run) BEDSFX.fwup();
+    } else if (ph === 'bedPull') {
+      var pu = smooth(0.08, 0.9, u);
+      mx = mix(-0.75, 1.0, pu); cover = mix(0.38, 1, pu); wr = 0.7; armOn = 1; st = 1.4; aL = aR = 1.2 + 0.06 * Math.sin(tt * 9);
+      cue = u > 0.08 ? 1 : 0; if (cue !== bedCue && cue === 1 && run) BEDSFX.slide();
+    } else if (ph === 'bedSmooth') {
+      mx = 1.0 - 1.8 * smooth(0, 0.55, u) + 1.1 * smooth(0.55, 1, u); cover = 1; wr = 0.7 * (1 - smooth(0.05, 0.95, u)); armOn = 1; st = 1.35;
+      var pt = Math.sin(tt * 2 * Math.PI * 1.6); aL = 1.0 + 0.4 * pt; aR = 1.0 - 0.4 * pt;
+      cue = Math.floor(tt * 3.2); if (cue !== bedCue && run) BEDSFX.pat();
+    } else if (ph === 'bedPillow') {
+      mx = 0.95; cover = 1; wr = 0; armOn = 1; st = 1.15;
+      var HOLD = [mx, 1.95, -0.72];
+      if (u < 0.2) { var g1 = smooth(0, 0.2, u); px = mix(MESSY[0], HOLD[0], g1); py = mix(MESSY[1], HOLD[1], g1) + 0.4 * Math.sin(Math.PI * g1); pz = mix(MESSY[2], HOLD[2], g1); prx = mix(0.3, 1.0, g1); pry = mix(0.7, 0, g1); prz = mix(-0.35, 0, g1); aL = aR = 1.5 * g1; }
+      else if (u < 0.62) { var fl = Math.sin(tt * 2 * Math.PI * 2.2); px = HOLD[0]; py = HOLD[1] + 0.06 * fl; pz = HOLD[2]; prx = 1.0; pry = 0; prz = 0; psq = 1 + 0.32 * fl; aL = 1.5 + 0.22 * fl; aR = 1.5 - 0.22 * fl; cue = Math.floor(tt * 4.4); if (cue !== bedCue && run) BEDSFX.pat(); }
+      else { var g2 = smooth(0.62, 0.86, u); px = mix(HOLD[0], HOME[0], g2); py = mix(HOLD[1], HOME[1], g2) + 0.9 * Math.sin(Math.PI * g2); pz = mix(HOLD[2], HOME[2], g2); prx = mix(1.0, 0, g2) + Math.PI * 2 * g2; pry = 0; prz = 0;
+        psq = g2 >= 1 ? 1 - 0.3 * Math.exp(-(u - 0.86) * 40) * Math.cos((u - 0.86) * 90) : 1; aL = aR = mix(1.5, 2.5, smooth(0.62, 0.72, u)) * (1 - smooth(0.85, 1, u));
+        cue = g2 >= 1 ? 902 : 901; if (cue !== bedCue && run) { if (cue === 901) { BEDSFX.whee(); jump(); } else BEDSFX.plop(); } }
+    } else {                               // done: a neat bed
+      mx = 0.2; cover = 1; wr = 0; px = HOME[0]; py = HOME[1]; pz = HOME[2]; prx = pry = prz = 0;
+    }
+    bedCue = cue;
+    armPose.on += (armOn - armPose.on) * k; armPose.a[0] = aL; armPose.a[1] = aR; armPose.s[0] = armPose.s[1] = st; armPose.t[0] = armPose.t[1] = null;
+    monster.position.x += (mx - monster.position.x) * k;
+    pillow.position.set(px, py, pz); pillow.rotation.set(prx, pry, prz); pillow.scale.set(1 / Math.sqrt(psq), psq, 1 / Math.sqrt(psq));
+    shapeBlanket(cover, wr, shake, tt);
+  }
+
+  // ====================== Getting dressed ======================
+  // Clothes are thin shells grown from Zubby's own body shape, so they fit exactly and bend with his
+  // legs. They wait folded on a stool, then each one travels onto him in its step.
+  var CL = null, stool = new THREE.Group(), dressWanted = false, dressIn = 0, dressPhase = 'none', dressT = 0, dressCue = 0;
+  var DRESS_ORDER = ['dressPrep', 'dressShirt', 'dressShorts', 'dressSocks', 'dressLook', 'dressDone'];
+  var STOOL = { x: 2.05, z: 0.2, top: 0.82 };
+  (function () {
+    var wood = vinyl('#f3a659', { roughness: 0.5, clearcoat: 0.2 });
+    var seat = add(new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.5, 0.12, 32), wood), stool); seat.position.y = STOOL.top - 0.06; seat.receiveShadow = true;
+    for (var i = 0; i < 3; i++) {
+      var a = i / 3 * Math.PI * 2 + 0.5, leg = add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, STOOL.top - 0.1, 12), wood), stool);
+      leg.position.set(Math.cos(a) * 0.34, (STOOL.top - 0.1) / 2, Math.sin(a) * 0.34);
+    }
+    stool.visible = false; scene.add(stool);
+  })();
+  function buildClothes() {                // built the first time they are needed (takes a moment)
+    if (CL) return;
+    var cloth = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.75, clearcoat: 0, reflectivity: 0.2 });
+    cloth.onBeforeCompile = function (sh) {  // same leg rig and mouth squeeze as the skin underneath
+      sh.uniforms.uLeg = walkU.uLeg; sh.uniforms.uArm = walkU.uArm; sh.uniforms.uMouth = walkU.uMouth;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uMouth;\n' + RIG_DECL)
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + RIG_SETUP + '\n' + RIG_NORMAL)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + RIG_POS + '\n' + MOUTH_POS);
+    };
+    function garment(f, x0, y0, z0, x1, y1, z1, paint, centre) {
+      var g = buildSurface(f, x0, y0, z0, x1, y1, z1, 0.025), p = g.attributes.position.array, n = p.length / 3;
+      var wl = new Float32Array(n), wa = new Float32Array(n), cols = new Float32Array(n * 3);
+      for (var i = 0; i < n; i++) {
+        var x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], c = paint(x, y, z);
+        if (y < -0.8 && Math.abs(x) < 0.95) wl[i] = smooth(0.01, 0.11, bodyOnly(Math.abs(x), y, z));
+        cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+      }
+      g.setAttribute('aLeg', new THREE.BufferAttribute(wl, 1)); g.setAttribute('aArm', new THREE.BufferAttribute(wa, 1));
+      g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      var m = add(new THREE.Mesh(g, cloth));
+      m.customDepthMaterial = depthMat; m.frustumCulled = false; m.visible = false;
+      return { m: m, c: centre };
+    }
+    var coral = col('#ff5d6c'), cream = col('#fff6e0'), indigo = col('#3d4fd6'), sky = col('#8f9bff'), white = col('#ffffff');
+    CL = {
+      // T-shirt: striped, cut away in a big scoop around the mouth
+      shirt: garment(function (x, y, z) { return Math.max(core(x, y, z) - 0.045, y - 0.30, -(y + 0.56), 0.13 - mouth(x, y, z)); },
+        -1.25, -0.66, -1.1, 1.25, 0.4, 1.12, function (x, y) { return Math.floor((y + 0.56) / 0.123) % 2 === 0 ? coral : cream; }, [0, -0.13, 0]),
+      shorts: garment(function (x, y, z) { return Math.max(core(x, y, z) - 0.035, y + 0.50, -(y + 1.12)); },
+        -1.25, -1.22, -1.12, 1.25, -0.4, 1.12, function (x, y) { return y > -0.6 ? sky : indigo; }, [0, -0.81, 0]),
+      sockR: garment(function (x, y, z) { return Math.max(core(x, y, z) - 0.03, y + 1.25, -x); },
+        -0.1, -1.72, -0.6, 1.0, -1.15, 0.75, function (x, y) { return y > -1.34 ? coral : white; }, [0.47, -1.44, 0.06]),
+      sockL: garment(function (x, y, z) { return Math.max(core(x, y, z) - 0.03, y + 1.25, x); },
+        -1.0, -1.72, -0.6, 0.1, -1.15, 0.75, function (x, y) { return y > -1.34 ? coral : white; }, [-0.47, -1.44, 0.06]),
+      sleeves: []
+    };
+    var sleeveMat = new THREE.MeshPhysicalMaterial({ color: coral, roughness: 0.75, clearcoat: 0, reflectivity: 0.2, side: THREE.DoubleSide });
+    for (var i = 0; i < 2; i++) {          // short sleeves ride on the arms
+      var sl = add(new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.255, 0.36, 28, 1, true), sleeveMat), armMesh[i].parent);
+      sl.position.y = -0.2; sl.scale.set(0.001, 0.001, 0.001); sl.visible = false;
+      CL.sleeves.push(sl);
+    }
+  }
+  var DRSFX = {
+    whoosh: function () { hiss(400, 1500, 0.3, 0.1, 1); },
+    slide: function () { tone(1250, 300, 0.55, 0.12); hiss(900, 300, 0.5, 0.05, 1); },     // shirt sliding down
+    pop: function () { tone(480, 1250, 0.08, 0.17); hiss(1500, 4000, 0.05, 0.06, 1); },
+    zip: function () { tone(300, 1500, 0.35, 0.07, 'sawtooth'); },                          // shorts pulled up
+    tada: function () { [784, 988, 1175, 1568].forEach(function (f, i) { tone(f, f, 0.2, 0.1, 'triangle', i * 0.09); }); }
+  };
+  // put a garment so that its centre sits at (tx,ty,tz) in body space, scaled (sx,sy,sz)
+  function place(o, tx, ty, tz, sx, sy, sz, ry) {
+    o.m.visible = true; o.m.scale.set(sx, sy, sz); o.m.rotation.y = ry || 0;
+    o.m.position.set(tx - o.c[0] * sx, ty - o.c[1] * sy, tz - o.c[2] * sz);
+  }
+  function dressTick(dt, run) {
+    dressIn += ((dressWanted ? 1 : 0) - dressIn) * (1 - Math.exp(-dt * 5));
+    stool.visible = dressIn > 0.01;
+    stool.position.set(STOOL.x, -2.2 * (1 - smooth(0, 1, dressIn)), monster.position.z + STOOL.z);
+    if (!CL) return;
+    var idx = DRESS_ORDER.indexOf(dressPhase), k = 1 - Math.exp(-dt * 7);
+    if (!dressWanted) {                    // away from the dressing scene: finished clothes stay on, a half-done outfit is put away
+      extraYaw = 0;
+      if (idx !== 5) { CL.shirt.m.visible = CL.shorts.m.visible = CL.sockR.m.visible = CL.sockL.m.visible = false; CL.sleeves[0].visible = CL.sleeves[1].visible = false; }
+      return;
+    }
+    if (run) dressT += dt;
+    var tt = dressT, DUR = [5, 10, 9, 9, 7, 5][idx], u = Math.min(1, tt / DUR);
+    var hop = monster.position.y + FOOT_Y;             // how far he is off the ground: things on the stool or floor must not hop with him
+    var sy0 = STOOL.top + FOOT_Y + 0.06 - hop;         // stool top in body space
+    var armOn = 0, aL = 0, aR = 0, slv = [idx > 1 ? 1 : 0, idx > 1 ? 1 : 0], cue = 0, yaw = 0;
+    function onStool(o, level, s) { place(o, STOOL.x, sy0 + level * 0.075, STOOL.z, s, s * 0.32, s); }
+    function worn(o) { place(o, o.c[0], o.c[1], o.c[2], 1, 1, 1); }
+
+    // T-shirt: up from the stool, over the head with both arms raised, slide down, arms out through the sleeves
+    if (idx < 1) onStool(CL.shirt, 2, 0.42); else if (idx > 1) worn(CL.shirt);
+    else {
+      var o = CL.shirt;
+      if (u < 0.25) { var g = smooth(0.02, 0.25, u); place(o, mix(STOOL.x, 0, g), mix(sy0 + 0.15, 2.15 - hop, g) + 0.5 * Math.sin(Math.PI * g), mix(STOOL.z, 0, g), mix(0.42, 1.32, g), mix(0.14, 1, g), mix(0.42, 1.32, g)); }
+      else if (u < 0.7) { var g2 = smooth(0.3, 0.7, u), sx = mix(1.32, 1, smooth(0.7, 1, g2)); place(o, 0, mix(2.15, o.c[1], g2), 0, sx, 1, sx, 0.2 * Math.sin(tt * 9) * (1 - g2)); }
+      else worn(o);
+      armOn = u > 0.05 && u < 0.93 ? 1 : 0;
+      aL = 2.9 * smooth(0.08, 0.28, u) * (1 - smooth(0.72, 0.82, u)); aR = 2.9 * smooth(0.08, 0.28, u) * (1 - smooth(0.82, 0.92, u));
+      slv = [smooth(0.76, 0.8, u) * (1 + 0.35 * Math.sin(Math.PI * smooth(0.76, 0.9, u))), smooth(0.86, 0.9, u) * (1 + 0.35 * Math.sin(Math.PI * smooth(0.86, 1, u)))];
+      cue = u < 0.02 ? 0 : u < 0.3 ? 1 : u < 0.76 ? 2 : u < 0.86 ? 3 : 4;
+      if (cue !== dressCue && run) { if (cue === 1) DRSFX.whoosh(); else if (cue === 2) DRSFX.slide(); else if (cue >= 3) DRSFX.pop(); }
+    }
+    // shorts: down to the floor, he hops into them, then pulls them up
+    if (idx < 2) onStool(CL.shorts, 1, 0.42); else if (idx > 2) worn(CL.shorts);
+    else {
+      var p = CL.shorts, FLOOR = -1.42 - hop;
+      if (u < 0.22) { var g3 = smooth(0.02, 0.22, u); place(p, mix(STOOL.x, 0, g3), mix(sy0 + 0.08, FLOOR, g3) + 0.5 * Math.sin(Math.PI * g3), mix(STOOL.z, 0, g3), mix(0.42, 1.2, g3), mix(0.14, 0.4, g3), mix(0.42, 1.2, g3)); }
+      else if (u < 0.5) place(p, 0, FLOOR, 0, 1.2, 0.4, 1.2);
+      else if (u < 0.8) { var g4 = smooth(0.5, 0.8, u), s4 = mix(1.2, 1, g4); place(p, 0, mix(FLOOR, p.c[1], g4), 0, s4, mix(0.4, 1, g4), s4, 0.12 * Math.sin(tt * 11) * (1 - g4)); }
+      else worn(p);
+      armOn = u > 0.42 && u < 0.88 ? 1 : 0; aL = aR = 0.55;
+      cue = u < 0.02 ? 0 : u < 0.24 ? 1 : u < 0.5 ? 2 : 3;
+      if (cue !== dressCue && run) { if (cue === 1) DRSFX.whoosh(); else if (cue === 2) jump(); else DRSFX.zip(); }
+    }
+    // socks: one, then the other, each flies over and pops onto its foot
+    [[CL.sockR, 0.05, 0.38], [CL.sockL, 0.45, 0.78]].forEach(function (q, qi) {
+      var so = q[0];
+      if (idx < 3) { place(so, STOOL.x + (qi ? -0.2 : 0.2), sy0, STOOL.z + 0.05, 0.8, 0.45, 0.8); return; }
+      if (idx > 3) { worn(so); return; }
+      var g5 = smooth(q[1], q[2], u), s5 = mix(0.8, 1, g5) * (1 + 0.3 * Math.sin(Math.PI * smooth(0.75, 1, g5)));
+      if (g5 >= 1) worn(so);
+      else place(so, mix(STOOL.x + (qi ? -0.2 : 0.2), so.c[0], g5), mix(sy0, so.c[1] - hop * (1 - g5), g5) + 0.9 * Math.sin(Math.PI * g5), mix(STOOL.z, so.c[2], g5), s5, mix(0.45, 1, g5) * s5 / mix(0.8, 1, g5), s5);
+    });
+    if (idx === 3) { cue = u < 0.05 ? 0 : u < 0.38 ? 1 : u < 0.45 ? 2 : u < 0.78 ? 3 : 4; if (cue !== dressCue && run) { if (cue === 1 || cue === 3) DRSFX.whoosh(); else if (cue) DRSFX.pop(); } }
+    // the twirl
+    if (idx === 4) {
+      yaw = Math.PI * 2 * smooth(0.1, 0.68, u); armOn = u > 0.05 && u < 0.97 ? 1 : 0;
+      aL = aR = 0.9 * smooth(0.05, 0.2, u) * (1 - smooth(0.6, 0.7, u)) + 2.7 * smooth(0.7, 0.8, u) * (1 - smooth(0.9, 1, u));
+      cue = u < 0.7 ? 0 : 1; if (cue !== dressCue && cue === 1 && run) DRSFX.tada();
+    }
+    dressCue = cue;
+    extraYaw = yaw;
+    armPose.on += (armOn - armPose.on) * k; if (armOn) { armPose.a[0] = aL; armPose.a[1] = aR; armPose.s[0] = armPose.s[1] = 1; armPose.t[0] = armPose.t[1] = null; }
+    for (var si = 0; si < 2; si++) { var sv = Math.max(0.001, slv[si]); CL.sleeves[si].visible = slv[si] > 0.01; CL.sleeves[si].scale.set(sv * 0.85, sv, sv); }
+  }
+
+  // ====================== Washing his face ======================
+  // A washbasin stands between Zubby and the camera. Hands are aimed at points (the water, his cheeks,
+  // the towel) and the arms stretch to reach; water drops, soap bubbles and a towel do the rest.
+  var washWanted = false, washIn = 0, washPhase = 'none', washT = 0, washCue = 0, waterOn = 0, waterBeat = 0;
+  var WASH_ORDER = ['washPrep', 'washWet', 'washSoap', 'washRinse', 'washDry', 'washDone'];
+  var SINK = { z: 1.55, top: 1.47 }, SBY = 1.47 + FOOT_Y;      // SBY: basin rim height in body space
+  var sink = new THREE.Group(), washFx = new THREE.Group(), stream, towel, drops = [], bubbles = [];
+  (function () {
+    var china = vinyl('#ffffff', { roughness: 0.12 }), chrome = vinyl('#c5d0dc', { roughness: 0.18, metalness: 0.75 });
+    function part(geo, mat, x, y, z) { var m = add(new THREE.Mesh(geo, mat), sink); m.position.set(x, y, z); m.receiveShadow = true; return m; }
+    part(new THREE.CylinderGeometry(0.3, 0.36, 1.2, 28), china, 0, 0.6, 0);                           // pedestal
+    part(softBox(0.98, 0.21, 0.54, 0.4), china, 0, SINK.top - 0.21, 0);                               // basin
+    var pool = part(new THREE.CylinderGeometry(1, 1, 0.02, 40), vinyl('#86d3ff', { roughness: 0.05 }), 0.08, SINK.top + 0.004, 0); pool.scale.set(0.74, 1, 0.38);
+    part(new THREE.CylinderGeometry(0.07, 0.085, 0.36, 18), chrome, -0.8, SINK.top + 0.18, 0);        // tap, at the viewer's left
+    var spout = part(new THREE.CylinderGeometry(0.055, 0.055, 0.42, 16), chrome, -0.6, SINK.top + 0.34, 0); spout.rotation.z = Math.PI / 2;
+    part(new THREE.SphereGeometry(0.075, 16, 12), vinyl('#ff5d6c', { roughness: 0.3 }), -0.8, SINK.top + 0.42, 0);   // red tap knob
+    part(softBox(0.14, 0.05, 0.09, 0.5), vinyl('#ffb3c7', { roughness: 0.4 }), 0.74, SINK.top + 0.05, -0.2);         // bar of soap
+    stream = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1, 12), new THREE.MeshBasicMaterial({ color: 0x9adfff, transparent: true, opacity: 0.8 }));
+    sink.add(stream); stream.visible = false;
+    sink.visible = false; scene.add(sink);
+    // things that live on Zubby: water drops, soap bubbles, the towel
+    var dropG = new THREE.SphereGeometry(0.035, 10, 8), dropM = new THREE.MeshBasicMaterial({ color: 0x8fd8ff });
+    for (var i = 0; i < 40; i++) { var d = new THREE.Mesh(dropG, dropM); d.visible = false; washFx.add(d); drops.push({ m: d, life: 0, vx: 0, vy: 0, vz: 0 }); }
+    var foam = vinyl('#ffffff', { roughness: 0.15 }), bubG = new THREE.SphereGeometry(1, 18, 14);
+    var SPOTS2 = [[0.78, 0.45], [0.86, 0.25], [0.8, 0.05], [0.7, 0.6], [0.68, -0.15], [0.4, -0.24], [0.3, 0.86], [0.15, 0.78], [0.5, 0.8]];
+    function onFace(x, y, n) {             // a bubble sitting on the skin at (x, y)
+      var t = 1 - 0.13 * (y / 1.18), q = 1 - (x / t) * (x / t) - (y / 1.18) * (y / 1.18), z = 0.88 * t * Math.sqrt(Math.max(0.02, q));
+      var rr = 0.075 + 0.05 * ((n * 7) % 5) / 4, m = new THREE.Mesh(bubG, foam);
+      m.position.set(x, y, z + rr * 0.45); m.visible = false; washFx.add(m);
+      bubbles.push({ m: m, r: rr, s: 0, order: (n * 5) % 20 });
+    }
+    var n = 0;
+    SPOTS2.forEach(function (p) { onFace(p[0], p[1], n++); onFace(-p[0], p[1], n++); });
+    onFace(0, -0.27, n++); onFace(0, 0.93, n++);
+    towel = new THREE.Mesh(softBox(0.56, 0.42, 0.045, 0.4), vinyl('#ffd98a', { roughness: 0.85, clearcoat: 0 }));
+    towel.castShadow = true; washFx.add(towel);
+    washFx.visible = false; monster.add(washFx);
+  })();
+  var WSFX = {
+    tap: function () { tone(520, 760, 0.16, 0.08, 'triangle'); },
+    splash: function () { hiss(700, 3200, 0.28, 0.18, 1); tone(280, 620, 0.12, 0.1); },
+    squeak: function (hi) { tone(hi ? 1250 : 950, hi ? 950 : 1250, 0.09, 0.05, 'triangle'); },
+    pop: function () { tone(1100, 1900, 0.04, 0.07); },
+    towel: function () { hiss(450, 800, 0.2, 0.09, 1); },
+    ahh: function () { tone(500, 380, 0.5, 0.1, 'sine', 0, 5); }
+  };
+  function washReset() { bubbles.forEach(function (o) { o.s = 0; o.gone = false; }); drops.forEach(function (o) { o.life = 0; o.m.visible = false; }); }
+  function spawnDrops(count) {             // a burst from both hands up over the face
+    var made = 0;
+    for (var i = 0; i < drops.length && made < count; i++) {
+      var o = drops[i]; if (o.life > 0) continue;
+      var side = made % 2 ? 1 : -1;
+      o.m.position.set(side * (0.5 + Math.random() * 0.2), 0.45 + Math.random() * 0.2, 0.85);
+      o.vx = side * (Math.random() * 1.2 - 0.3); o.vy = 1.6 + Math.random() * 1.8; o.vz = -0.3 + Math.random() * 1.1;
+      o.life = 0.6 + Math.random() * 0.4; o.m.visible = true; made++;
+    }
+  }
+  function washTick(dt, run) {
+    washIn += ((washWanted ? 1 : 0) - washIn) * (1 - Math.exp(-dt * 5));
+    sink.visible = washIn > 0.01;
+    sink.position.set(0, -2.8 * (1 - smooth(0, 1, washIn)), monster.position.z + SINK.z);
+    washFx.visible = washWanted;
+    if (!washWanted) { eyeShut += (0 - eyeShut) * (1 - Math.exp(-dt * 8)); stream.visible = false; return; }
+    if (run) washT += dt;
+    var idx = WASH_ORDER.indexOf(washPhase), tt = washT, DUR = [5, 8, 9, 9, 9, 5][idx], u = Math.min(1, tt / DUR), k = 1 - Math.exp(-dt * 9);
+    var tL = null, tR = null, armOn = 0, shut = 0, cue = 0, water = idx >= 1 && idx <= 3 ? 1 : 0;
+    var TAP = [-0.8, SBY + 0.42, SINK.z], REST = [1.25, SBY - 0.32, SINK.z - 0.05];
+    var tw = REST.slice(), twTilt = 0;
+    function scoopAndSplash(cyc) {         // one cycle: dip both hands in the water, lift them, splash
+      var c = cyc % 1, WX = 0.3, FX = 0.6, g;
+      armOn = 1;
+      if (c < 0.4) { g = smooth(0, 0.3, c); tR = [mix(0.9, WX, g), mix(0.1, SBY + 0.04, g), mix(0.7, 1.2, g)]; }
+      else { g = smooth(0.4, 0.62, c); tR = [mix(WX, FX, g), mix(SBY + 0.04, 0.5, g) + 0.03 * Math.sin(tt * 30) * g, mix(1.2, 0.84, g)]; }
+      tL = [-tR[0], tR[1], tR[2]];
+      shut = smooth(0.5, 0.62, c);
+      return Math.floor(cyc) * 2 + (c > 0.64 ? 2 : 1);
+    }
+    if (idx === 0) {                       // reach over and turn the tap on
+      if (u > 0.3 && u < 0.8) { armOn = 1; tL = TAP; }
+      water = u > 0.55 ? 1 : 0; cue = u > 0.55 ? 1 : 0;
+      if (cue !== washCue && cue && run) WSFX.tap();
+    } else if (idx === 1) {
+      cue = scoopAndSplash(u * 3 * 0.999);
+      if (cue !== washCue && cue % 2 === 0 && run) { spawnDrops(14); WSFX.splash(); }
+    } else if (idx === 2) {                // soap: eyes shut, hands rub cheeks, then forehead, then cheeks again
+      armOn = 1; shut = 1;
+      var ph = tt * 2 * Math.PI * 1.7;
+      if (u < 0.45 || u > 0.8) { tR = [0.9, 0.28 + 0.2 * Math.sin(ph), 0.62 + 0.03 * Math.cos(ph)]; tL = [-0.9, 0.28 - 0.2 * Math.sin(ph), 0.62 - 0.03 * Math.cos(ph)]; }
+      else { tR = [0.42 + 0.12 * Math.cos(ph), 0.9 + 0.07 * Math.sin(ph), 0.7]; tL = [-0.42 + 0.12 * Math.cos(ph), 0.9 - 0.07 * Math.sin(ph), 0.7]; }
+      cue = Math.floor(tt * 3.4) + 1;
+      if (cue !== washCue && run) WSFX.squeak(cue % 2);
+      bubbles.forEach(function (o) { o.gone = false; o.want = smooth(o.order / 20 * 0.8, o.order / 20 * 0.8 + 0.08, u); });
+    } else if (idx === 3) {                // rinse: every splash carries off a third of the bubbles
+      cue = scoopAndSplash(u * 3 * 0.999);
+      if (cue !== washCue && cue % 2 === 0 && run) {
+        spawnDrops(16); WSFX.splash();
+        var wave = cue / 2 - 1, pops = 0;
+        bubbles.forEach(function (o, i) { if (i % 3 === wave && !o.gone) { o.gone = true; if (pops++ < 3) WSFX.pop(); } });
+      }
+      if (u > 0.97) bubbles.forEach(function (o) { o.gone = true; });
+    } else if (idx === 4) {                // tap off, then pat dry with the towel
+      water = u < 0.1 ? 1 : 0;
+      if (u < 0.14) { armOn = 1; tL = TAP; }
+      var g = smooth(0.14, 0.3, u) * (1 - smooth(0.86, 0.98, u)), tp = tt * 2.4;
+      var FACE = [0.32 * Math.sin(tp), 0.34 + 0.3 * Math.sin(tp * 1.6), 0.99];
+      tw = [mix(REST[0], FACE[0], g), mix(REST[1], FACE[1], g) + 0.35 * Math.sin(Math.PI * Math.min(1, g)) * (1 - g), mix(REST[2], FACE[2], g)];
+      twTilt = 0.15 * Math.sin(tp * 1.3) * g;
+      if (g > 0.08) { armOn = 1; tR = [tw[0] + 0.5, tw[1], tw[2] - 0.04]; tL = [tw[0] - 0.5, tw[1], tw[2] - 0.04]; shut = g * (tw[1] > 0.3 ? 1 : 0.4); }
+      cue = u < 0.1 ? 0 : u < 0.3 ? 1 : u < 0.86 ? 10 + Math.floor(tp / 1.6) : 99;
+      if (cue !== washCue && run) { if (cue === 1) WSFX.tap(); else if (cue === 99) { setTongue(true); WSFX.ahh(); } else if (cue >= 10) WSFX.towel(); }
+      bubbles.forEach(function (o) { o.gone = true; });
+    } else bubbles.forEach(function (o) { o.gone = true; });
+    if (idx < 2) bubbles.forEach(function (o) { o.gone = true; });
+    washCue = cue;
+    armPose.on += (armOn - armPose.on) * (1 - Math.exp(-dt * 7)); if (tL || tR) { armPose.t[0] = tL; armPose.t[1] = tR; }
+    if (!armOn && armPose.on < 0.02) armPose.t[0] = armPose.t[1] = null;
+    eyeShut += (shut - eyeShut) * (1 - Math.exp(-dt * 14));
+    // water: the stream from the spout, and a quiet running-water hiss
+    waterOn += (water - waterOn) * (1 - Math.exp(-dt * 10));
+    var sh = (0.34 - 0.02) * waterOn;
+    stream.visible = waterOn > 0.05; stream.scale.set(1 + 0.2 * Math.sin(tt * 37), Math.max(0.001, sh), 1 + 0.2 * Math.cos(tt * 31)); stream.position.set(-0.41, SINK.top + 0.31 - sh / 2, 0);
+    if (run && waterOn > 0.5) { waterBeat += dt; if (waterBeat > 0.28) { waterBeat = 0; hiss(1400, 2300, 0.32, 0.022, 0.7); } }
+    // drops fall, bubbles swell or pop, towel follows its path
+    drops.forEach(function (o) {
+      if (o.life <= 0) return;
+      if (run) { o.life -= dt; o.vy -= 7 * dt; o.m.position.x += o.vx * dt; o.m.position.y += o.vy * dt; o.m.position.z += o.vz * dt; }
+      if (o.life <= 0) o.m.visible = false;
+    });
+    bubbles.forEach(function (o, i) {
+      var want = o.gone ? 0 : (o.want || 0);
+      o.s += (want - o.s) * (1 - Math.exp(-dt * (o.gone ? 16 : 8)));
+      o.m.visible = o.s > 0.02;
+      var sc = o.r * o.s * (1 + 0.08 * Math.sin(tt * 5 + i));
+      o.m.scale.set(sc, sc, sc * 0.8);
+    });
+    towel.position.set(tw[0], tw[1], tw[2]); towel.rotation.z = twTilt;
+  }
+
+  // ====================== Combing his hair ======================
+  // Zubby has a tuft of orange hair on top of his head: twenty locks, each with a messy pose (bed hair)
+  // and a neat one (swept to the side). A comb on a long handle rakes through a row at a time; every
+  // pass moves the locks it touches halfway from messy to neat.
+  var hairWanted = false, hairPhase = 'none', hairT = 0, hairCue = -1, combOn = 0, hairTurned = false;
+  var HAIR_ORDER = ['hairPrep', 'hairFront', 'hairSides', 'hairBack', 'hairLook', 'hairDone'];
+  var locks = [], comb = new THREE.Group(), HROWS = [0.3, 0.15, 0, -0.15, -0.3];
+  var hUp = new THREE.Vector3(0, 1, 0), hDir = new THREE.Vector3(), hQ = new THREE.Quaternion(), hQw = new THREE.Quaternion(), hAxis = new THREE.Vector3(0, 0, 1);
+  (function () {
+    var lockG = new THREE.SphereGeometry(1, 14, 12); lockG.scale(0.088, 0.23, 0.088); lockG.translate(0, 0.2, 0);   // a teardrop standing on its root
+    var orange = vinyl('#ff8f1f', { roughness: 0.45, clearcoat: 0.3 });
+    HROWS.forEach(function (z, row) {
+      [-0.26, -0.09, 0.09, 0.26].forEach(function (x) {
+        var t = 0.87, y = 1.18 * Math.sqrt(Math.max(0.05, 1 - (x / t) * (x / t) - (z / (0.88 * t)) * (z / (0.88 * t)))) - 0.04;
+        var m = add(new THREE.Mesh(lockG, orange));
+        m.position.set(x, y, z);
+        var neat = new THREE.Quaternion().setFromUnitVectors(hUp, hDir.set(0.74, 0.46, 0.12 + 0.62 * (z / 0.3)).normalize());   // swept to one side; fringe forward, back rows back
+        locks.push({ m: m, row: row, x: x, y: y, neatQ: neat, messQ: new THREE.Quaternion(), neat: 0, kick: 0, stroke: -1, ph: Math.random() * 6.28 });
+      });
+    });
+    // the comb: a row of teeth on a long handle (+x runs from the teeth towards the hand)
+    var pink = vinyl('#ff6fa3', { roughness: 0.3 });
+    var spine = add(new THREE.Mesh(softBox(0.18, 0.04, 0.032, 0.4), pink), comb);
+    var handle = add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.032, 0.84, 16), pink), comb); handle.rotation.z = -Math.PI / 2; handle.position.x = 0.58;
+    for (var i = 0; i < 8; i++) { var tooth = add(new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.1, 0.03), pink), comb); tooth.position.set(-0.15 + i * 0.043, -0.075, 0); }
+    comb.visible = false; monster.add(comb);
+  })();
+  function messUpHair() {
+    locks.forEach(function (o) {
+      var az = Math.random() * Math.PI * 2, tilt = 0.25 + Math.random() * 1.1;
+      o.messQ.setFromUnitVectors(hUp, hDir.set(Math.sin(tilt) * Math.cos(az), Math.cos(tilt), Math.sin(tilt) * Math.sin(az)).normalize());
+      o.neat = 0; o.kick = 0.6; o.stroke = -1;
+    });
+  }
+  messUpHair();
+  var HSFX = {
+    zip: function () { hiss(1800, 3600, 0.12, 0.07, 3); },                                 // comb sliding through
+    twang: function () { tone(330, 170, 0.28, 0.12, 'triangle', 0, 18); },                 // a tangle giving way
+    boing: function () { tone(260, 520, 0.2, 0.1, 'sine', 0, 14); }
+  };
+  var COMB_HAND = [0.55, -0.5, 0.68], COMB_LEN = 0.95;
+  (function () { var l = Math.sqrt(COMB_HAND[0] * COMB_HAND[0] + COMB_HAND[1] * COMB_HAND[1] + COMB_HAND[2] * COMB_HAND[2]); COMB_HAND = COMB_HAND.map(function (v) { return v / l; }); })();
+  function hairTick(dt, run) {
+    var t = simT, i;
+    // the locks live all the time: lean between messy and neat, sway a little, spring when touched
+    for (i = 0; i < locks.length; i++) {
+      var o = locks[i];
+      o.kick *= Math.exp(-dt * 3.5);
+      hQ.copy(o.messQ).slerp(o.neatQ, smooth(0, 1, o.neat));
+      hQw.setFromAxisAngle(hAxis, (0.07 * (1 - o.neat) + 0.02) * Math.sin(t * 3 + o.ph) + o.kick * 0.5 * Math.sin(t * 17 + o.ph));
+      o.m.quaternion.copy(hQw).multiply(hQ);
+    }
+    combOn += ((hairWanted && HAIR_ORDER.indexOf(hairPhase) < 4 ? 1 : 0) - combOn) * (1 - Math.exp(-dt * 8));
+    comb.visible = combOn > 0.03; comb.scale.setScalar(Math.max(0.001, combOn));
+    if (!hairWanted) { if (hairTurned) { extraYaw = 0; hairTurned = false; } return; }   // never leave him facing backwards
+    hairTurned = true;
+    if (run) hairT += dt;
+    var idx = HAIR_ORDER.indexOf(hairPhase), tt = hairT, DUR = [5, 9, 9, 9, 8, 5][idx], u = Math.min(1, tt / DUR), k = 1 - Math.exp(-dt * 7);
+    var armOn = 0, yaw = 0, C = [0.45, 0.75, 0.85], cue = -1, aUp = 0;
+    if (idx === 0) {                       // comb pops into his hand; the bed hair boings
+      armOn = u > 0.15 ? 1 : 0; cue = u > 0.15 ? 1 : 0;
+      if (cue !== hairCue && cue === 1 && run) { HSFX.boing(); locks.forEach(function (o) { o.kick = 0.8; }); }
+    } else if (idx >= 1 && idx <= 3) {     // strokes: across one row, lift, come back, next row
+      var seq = idx === 1 ? [0, 1] : idx === 2 ? [2, 1, 2] : [3, 4], PER = 1.1, sid = Math.floor(tt / PER), s = (tt / PER) % 1, row = seq[sid % seq.length];
+      var sx = s < 0.7 ? mix(-0.44, 0.46, smooth(0, 0.7, s)) : mix(0.46, -0.44, smooth(0.7, 1, s)), lift = s < 0.7 ? 0 : 0.28 * Math.sin(Math.PI * (s - 0.7) / 0.3);
+      C = [sx, 1.1 * Math.sqrt(Math.max(0.3, 1 - sx * sx)) + 0.26 + lift, HROWS[row]];
+      armOn = 1; yaw = idx === 3 ? Math.PI * smooth(0, 0.13, u) : 0;
+      if (s < 0.7 && run && u < 0.99) locks.forEach(function (o) {
+        if (o.row !== row || o.stroke === idx * 100 + sid || Math.abs(o.x - sx) > 0.09) return;
+        o.stroke = idx * 100 + sid; o.kick = 0.5;
+        if (o.neat === 0) HSFX.twang(); else if (o.neat < 1) HSFX.zip();
+        o.neat = Math.min(1, o.neat + 0.5);
+      });
+      if (u > 0.92) locks.forEach(function (o) { if (seq.indexOf(o.row) >= 0 && idx !== 2 || (idx === 2 && o.row <= 2)) o.neat = 1; });   // nothing left tangled when the step ends
+    } else if (idx === 4) {                // turn back to face us, arms up: ta-da
+      yaw = Math.PI + Math.PI * smooth(0, 0.22, u);
+      locks.forEach(function (o) { o.neat = 1; });
+      aUp = 2.7 * smooth(0.45, 0.6, u) * (1 - smooth(0.88, 1, u)); armOn = aUp > 0.05 ? 1 : 0;
+      cue = u > 0.45 ? 1 : 0; if (cue !== hairCue && cue === 1 && run) { DRSFX.tada(); locks.forEach(function (o) { o.kick = 0.4; }); }
+    }
+    hairCue = cue;
+    extraYaw = idx === 5 ? 0 : yaw;
+    // the comb sits at C with its handle running down and forward to the hand, which reaches for the handle's end
+    var H = [C[0] + COMB_HAND[0] * COMB_LEN, C[1] + COMB_HAND[1] * COMB_LEN, C[2] + COMB_HAND[2] * COMB_LEN];
+    bvX.set(COMB_HAND[0], COMB_HAND[1], COMB_HAND[2]); bvY.set(0, 1, 0).addScaledVector(bvX, -bvX.y).normalize(); bvZ.crossVectors(bvX, bvY);
+    comb.quaternion.setFromRotationMatrix(brushM.makeBasis(bvX, bvY, bvZ));
+    comb.position.set(C[0], C[1], C[2]);
+    armPose.on += (armOn - armPose.on) * k;
+    if (idx < 4) { armPose.t[0] = null; armPose.t[1] = H; armPose.a[0] = 0; }
+    else { armPose.t[0] = armPose.t[1] = null; armPose.a[0] = armPose.a[1] = aUp; armPose.s[0] = armPose.s[1] = 1; }
+  }
+
+  // a bouncy little tune under the brushing, quiet enough to hear the voice over it
+  var TUNE = [523, 0, 659, 784, 0, 659, 523, 0, 587, 0, 698, 880, 0, 698, 587, 0];
+  function appTick(dt) {
+    if (partyT >= 0) {                     // celebration: three happy jumps
+      var before = partyT; partyT += dt;
+      [0.4, 1.9, 3.4].forEach(function (at) { if (before < at && partyT >= at) jump(); });
+      if (partyT > 5) partyT = -1;
+    }
+    bedTick(dt, screen === 'done' || (screen === 'session' && !paused));
+    dressTick(dt, screen === 'done' || (screen === 'session' && !paused));
+    washTick(dt, screen === 'done' || (screen === 'session' && !paused));
+    hairTick(dt, screen === 'done' || (screen === 'session' && !paused));
+    if (screen !== 'session' || paused) return;
+    var st = STEPS[stepI];
+    stepT += dt;
+    var left = st.dur - stepT, done = 0;
+    for (var i = 0; i < stepI; i++) done += STEPS[i].dur;
+    $('clock').textContent = clockText(TOTAL - done - stepT);
+    var bar = $('steps').children[stepI]; if (bar) bar.firstChild.style.transform = 'scaleX(' + Math.min(1, stepT / st.dur) + ')';
+    if (!cheered && st.mode >= 0 && st.dur >= 20 && stepT > st.dur * 0.55) { cheered = true; var ch = T[lang].cheer; say(ch[(stepI + stars) % ch.length]); }
+    var sec = Math.ceil(left);
+    if (sec !== lastSec) { lastSec = sec; if (sec <= 3 && sec >= 1) tone(880, 880, 0.08, 0.1, 'sine'); }   // 3, 2, 1
+    beatT += dt;
+    if (beatT >= 0.24) { beatT -= 0.24; var f = TUNE[beat++ % TUNE.length]; if (f) tone(f, f, 0.16, 0.03, 'triangle'); }
+    if (left <= 0) { if (stepI + 1 < STEPS.length) enterStep(stepI + 1); else finish(); }
+  }
+
+  $('start').addEventListener('click', function () { startSession('teeth'); });
+  $('startbed').addEventListener('click', function () { startSession('bed'); });
+  $('startdress').addEventListener('click', function () { startSession('dress'); });
+  $('startwash').addEventListener('click', function () { startSession('wash'); });
+  $('starthair').addEventListener('click', function () { startSession('hair'); });
+  $('again').addEventListener('click', function () { startSession(); });
+  $('homebtn').addEventListener('click', function () { hush(); setBrushing(false); setTongue(true); show('home'); });
+  $('skip').addEventListener('click', function () { if (paused) { paused = false; } if (stepI + 1 < STEPS.length) enterStep(stepI + 1); else finish(); paint(); });
+  $('pause').addEventListener('click', function () {
+    paused = !paused;
+    if (paused) { hush(); setBrushing(false); $('caption').textContent = T[lang].paused; }
+    else { var st = STEPS[stepI]; if (st.mode >= 0) setBrushing(true, st.mode); $('caption').textContent = T[lang].steps[st.key][1]; }
+    $('pause').textContent = paused ? T[lang].resume : T[lang].pause;
+  });
+  $('lang').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-lang]'); if (!b) return;
+    lang = b.getAttribute('data-lang'); store('zubby-lang', lang); hush(); paint();
+    if (screen === 'session' && !paused) speak(T[lang].steps[STEPS[stepI].key][1]);
+  });
+  $('snd').addEventListener('click', function () {
+    soundOn = !soundOn; $('snd').setAttribute('aria-pressed', soundOn);
+    if (!soundOn) hush(); else audioInit();
+  });
+  // tap Zubby (a tap, not a drag) and he jumps
+  var tapAt = null;
+  canvas.addEventListener('pointerdown', function (e) { tapAt = { x: e.clientX, y: e.clientY, t: Date.now() }; });
+  canvas.addEventListener('pointerup', function (e) {
+    if (tapAt && Date.now() - tapAt.t < 300 && Math.abs(e.clientX - tapAt.x) + Math.abs(e.clientY - tapAt.y) < 12 && screen !== 'session') jump();
+    tapAt = null;
+  });
+  try { if (window.speechSynthesis) window.speechSynthesis.getVoices(); } catch (e) {}   // warm up the voice list
+  germRespawn = false;                     // in the app, germs come back only when a new session starts
+  show('home');
+
+  frame();
+})();
+</script>
+</body>
+</html>
