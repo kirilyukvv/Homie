@@ -921,6 +921,26 @@
       var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     } catch (e) { ac = null; }
   }
+  // iPhone/iPad: with the ring switch on silent, web audio is muted unless the page counts as media playback.
+  // Declaring a "playback" audio session and keeping a silent <audio> element looping makes the sound
+  // play in silent mode too (it still follows the volume buttons and the app's own sound button).
+  var keep = null;
+  function keepAlive(on) {
+    try {
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+      if (on && !keep) {
+        var n = 8000, b = new Uint8Array(44 + n), dv = new DataView(b.buffer), w = function (o, t) { for (var i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+        w(0, 'RIFF'); dv.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+        dv.setUint32(24, 8000, true); dv.setUint32(28, 8000, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); w(36, 'data'); dv.setUint32(40, n, true); b.fill(128, 44);
+        keep = document.createElement('audio'); keep.setAttribute('playsinline', ''); keep.loop = true;
+        keep.src = URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); keep.style.display = 'none'; document.body.appendChild(keep);
+      }
+      if (keep) { if (on) { if (keep.paused) { var pr = keep.play(); if (pr && pr.catch) pr.catch(function () {}); } } else keep.pause(); }
+      if (on && ac && ac.state !== 'running') { var rp = ac.resume(); if (rp && rp.catch) rp.catch(function () {}); }
+    } catch (e) {}
+  }
+  ['touchend', 'pointerdown', 'click'].forEach(function (ev) { document.addEventListener(ev, function () { if (soundOn) keepAlive(true); }, { passive: true }); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) keepAlive(false); else if (soundOn && keep) keepAlive(true); });
   function audioOk() {
     if (!ac || !soundOn || filming) return false;
     if (ac.state === 'suspended') { try { ac.resume(); } catch (e) {} }
@@ -2258,6 +2278,7 @@
   $('snd').addEventListener('click', function () {
     soundOn = !soundOn; $('snd').setAttribute('aria-pressed', soundOn);
     if (!soundOn) hush(); else audioInit();
+    keepAlive(soundOn);
   });
   // tap Zubby (a tap, not a drag) and he jumps
   var tapAt = null;
