@@ -865,8 +865,10 @@
     });
   }
   function updateGerms(t, dt, mouthC) {
+    var show = screen === 'session' && task === 'teeth';      // germs belong to the tooth-brushing job only
     germs.forEach(function (o) {
-      if (!o.alive && o.pop <= 0) { o.g.visible = false; return; }
+      if (!show || (!o.alive && o.pop <= 0)) { o.g.visible = false; return; }
+      o.g.visible = true;
       var x = o.x + o.rx * Math.sin(o.sp * t + o.ph), y = o.y + o.ry * Math.sin(o.sp * 1.31 * t + o.ph * 2);
       if (o.onTongue) { o.cx = x; o.cy = y + 0.05; }
       else { y -= (y - MOUTH_Y) * mouthC; o.cx = x; o.cy = y; }
