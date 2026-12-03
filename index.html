@@ -91,6 +91,23 @@
   @keyframes pop { from { transform: scale(0) rotate(-40deg); } 70% { transform: scale(1.25); } to { transform: none; } }
   .bit { position: fixed; top: -20px; width: 12px; height: 12px; border-radius: 3px; pointer-events: none; animation: fall linear forwards; }
   @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+  #starline { background: none; border: 0; padding: 6px 0; margin: 0; font-family: var(--body); cursor: pointer; text-align: left; width: 100%; min-height: 44px; }
+  #starline .more { margin-left: auto; color: var(--ink-soft); font-size: 15px; white-space: nowrap; }
+  #prog { max-height: min(78vh, 640px); overflow-y: auto; }
+  #stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #stats div, #jobstats div { background: var(--wall); border-radius: 14px; padding: 10px 8px; text-align: center; font-size: 13px; font-weight: 800; color: var(--ink-soft); line-height: 1.2; }
+  #stats b, #jobstats b { display: block; font: 800 20px var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
+  #jobstats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  #jobstats div { padding: 8px 2px; font-size: 20px; } #jobstats b { font-size: 15px; }
+  #badges { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  #badges li { display: flex; align-items: center; gap: 12px; background: var(--wall); border-radius: 16px; padding: 10px 12px; }
+  #badges .ico { font-size: 28px; width: 40px; text-align: center; flex: none; }
+  #badges strong { display: block; font-size: 16px; color: var(--ink); }
+  #badges span { font-size: 14px; font-weight: 600; color: var(--ink-soft); }
+  #badges li.locked { opacity: .55; } #badges li.locked .ico { filter: grayscale(1); }
+  #newbadge { white-space: pre-line; font-weight: 800; color: var(--ink); background: #fff3cf; border-radius: 14px; padding: 10px 12px; font-size: 16px; }
+  #newbadge[hidden] { display: none; }
+  h3 { font: 800 15px var(--body); margin: 4px 0 -4px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; }
   @media (prefers-reduced-motion: reduce) { .bit { display: none; } #bigstars .star { animation: none; } .go { transition: none; } }
   @media (min-width: 760px) and (orientation: landscape) { #app { align-items: flex-end; } .card { margin: 0 24px 24px 0; } #top { width: 100%; } }
 </style>
@@ -131,7 +148,7 @@
       <button class="go fourth" id="startwash" data-t="startWash">Wash face</button>
       <button class="go fifth" id="starthair" data-t="startHair">Comb hair</button>
     </div>
-    <div id="starline"><svg class="star" viewBox="0 0 24 24"><path fill="#ffb800" d="M12 1.8l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.6 5.7 21.2l1.5-7.1L1.800 9.2 9 8.400z"/></svg><span id="starcount"></span></div>
+    <button id="starline"><svg class="star" viewBox="0 0 24 24"><path fill="#ffb800" d="M12 1.8l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.6 5.7 21.2l1.5-7.1L1.800 9.2 9 8.400z"/></svg><span id="starcount"></span><span class="more" data-t="progBtn">Progress ›</span></button>
   </section>
 
   <section class="card" id="sess" hidden>
@@ -143,10 +160,20 @@
     <div class="row"><button class="ghost" id="pause" data-t="pause">Pause</button><button class="ghost" id="skip" data-t="skip">Next step</button></div>
   </section>
 
+  <section class="card" id="prog" hidden>
+    <div class="row"><h2 data-t="progTitle" style="margin-right:auto">Progress</h2><button class="ghost" id="progback" data-t="home" style="flex:none">Home</button></div>
+    <div id="stats"></div>
+    <h3 data-t="jobsDone">Jobs done</h3>
+    <div id="jobstats"></div>
+    <h3 data-t="badges">Badges</h3>
+    <ul id="badges"></ul>
+  </section>
+
   <section class="card" id="done" hidden>
     <div id="bigstars"></div>
     <h2 id="donetitle">Sparkling clean!</h2>
     <p id="donetext" aria-live="polite"></p>
+    <div id="newbadge" hidden></div>
     <div class="row"><button class="ghost" id="homebtn" data-t="home">Home</button><button class="ghost" id="again" data-t="again">Brush again</button></div>
   </section>
 </div>
@@ -1354,6 +1381,12 @@
     en: {
       title: 'Morning with Zubby', lead: 'Pick a job and copy Zubby.',
       start: 'Brush teeth · 2 min', startBed: 'Make the bed · 40 sec', startDress: 'Get dressed · 40 sec', startWash: 'Wash face · 40 sec', startHair: 'Comb hair · 40 sec', pause: 'Pause', resume: 'Keep going', skip: 'Next step', home: 'Home', again: 'Brush again',
+      progBtn: 'Progress ›', progTitle: 'Progress', jobsDone: 'Jobs done', badges: 'Badges', newBadge: 'New badge: ',
+      stat: { stars: 'stars', streak: 'days in a row', best: 'best streak', days: 'days with Zubby', mins: 'minutes', badges: 'badges' },
+      ach: { first: ['First star', 'Finish your first job'], teeth5: ['Shiny teeth', 'Brush your teeth 5 times'], teeth30: ['Tooth hero', 'Brush your teeth 30 times'],
+             all5: ['Try everything', 'Do each of the five jobs once'], morning: ['Super morning', 'Do all five jobs in one day'],
+             streak3: ['Three in a row', 'Come back 3 days in a row'], streak7: ['Whole week', 'Come back 7 days in a row'],
+             stars10: ['Ten stars', 'Collect 10 stars'], stars50: ['Star collector', 'Collect 50 stars'] },
       doneTitle: { teeth: 'Sparkling clean!', bed: 'Bed is made!', dress: 'All dressed!', wash: 'Fresh face!', hair: 'Looking sharp!' }, stars: function (n) { return n === 0 ? 'Earn a star for every job you finish' : n === 1 ? '1 star earned' : n + ' stars earned'; },
       stepOf: function (i, n) { return 'Step ' + i + ' of ' + n; },
       steps: {
@@ -1391,6 +1424,12 @@
     ru: {
       title: 'Утро с Зубби', lead: 'Выбери дело и повторяй за Зубби.',
       start: 'Чистить зубы · 2 мин', startBed: 'Заправить кровать · 40 сек', startDress: 'Одеться · 40 сек', startWash: 'Умыться · 40 сек', startHair: 'Причесаться · 40 сек', pause: 'Пауза', resume: 'Продолжить', skip: 'Дальше', home: 'Домой', again: 'Ещё раз',
+      progBtn: 'Успехи ›', progTitle: 'Успехи', jobsDone: 'Сделано дел', badges: 'Значки', newBadge: 'Новый значок: ',
+      stat: { stars: 'звёзды', streak: 'дней подряд', best: 'рекорд подряд', days: 'дней с Зубби', mins: 'минут', badges: 'значки' },
+      ach: { first: ['Первая звезда', 'Сделай первое дело'], teeth5: ['Блестящие зубки', 'Почисти зубы 5 раз'], teeth30: ['Герой зубов', 'Почисти зубы 30 раз'],
+             all5: ['Всё попробовал', 'Сделай каждое из пяти дел'], morning: ['Суперутро', 'Сделай все пять дел за один день'],
+             streak3: ['Три дня подряд', 'Приходи 3 дня подряд'], streak7: ['Целая неделя', 'Приходи 7 дней подряд'],
+             stars10: ['Десять звёзд', 'Собери 10 звёзд'], stars50: ['Коллекционер звёзд', 'Собери 50 звёзд'] },
       doneTitle: { teeth: 'Зубки сияют!', bed: 'Кровать заправлена!', dress: 'Всё надето!', wash: 'Личико чистое!', hair: 'Красота!' }, stars: function (n) {
         if (n === 0) return 'За каждое дело ты получаешь звезду';
         var m10 = n % 10, m100 = n % 100, w = (m10 === 1 && m100 !== 11) ? 'звезда' : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? 'звезды' : 'звёзд';
@@ -1448,6 +1487,50 @@
   try { lang = (store('zubby-lang') || ((navigator.language || 'en').slice(0, 2) === 'ru' ? 'ru' : 'en')) === 'ru' ? 'ru' : 'en'; } catch (e) {}
   stars = parseInt(store('zubby-stars') || '0', 10) || 0;
 
+  // ---- progress: usage statistics and badges, kept on this device ----
+  var JOBS = ['teeth', 'bed', 'dress', 'wash', 'hair'], JOB_ICO = { teeth: '🪥', bed: '🛏️', dress: '👕', wash: '💧', hair: '💇' };
+  var ACH = [['first', '⭐'], ['teeth5', '🦷'], ['teeth30', '🦸'], ['all5', '🖐️'], ['morning', '☀️'], ['streak3', '🔥'], ['streak7', '📅'], ['stars10', '🌟'], ['stars50', '🏆']];
+  var data = { jobs: {}, days: {}, sec: 0, ach: {} };
+  try { var saved = JSON.parse(store('homie-data') || 'null'); if (saved && typeof saved === 'object') for (var dk in data) if (saved[dk] && typeof saved[dk] === typeof data[dk]) data[dk] = saved[dk]; } catch (e) {}
+  function dayKey(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function streaks() {                     // current run of days (ending today or yesterday) and the best run ever
+    var keys = Object.keys(data.days).sort(), best = 0, run = 0, prev = null, cur = 0;
+    keys.forEach(function (k) {
+      var t = Math.round(new Date(k + 'T12:00:00').getTime() / 864e5);
+      run = prev !== null && t - prev === 1 ? run + 1 : 1; prev = t; if (run > best) best = run;
+    });
+    if (prev !== null) { var today = Math.round(new Date(dayKey(new Date()) + 'T12:00:00').getTime() / 864e5); if (today - prev <= 1) cur = run; }
+    return { cur: cur, best: best };
+  }
+  function achState() {
+    var j = data.jobs, st = streaks(), today = data.days[dayKey(new Date())] || [];
+    function has(list) { return JOBS.every(function (k) { return list.indexOf(k) >= 0; }); }
+    return { first: stars >= 1, teeth5: (j.teeth || 0) >= 5, teeth30: (j.teeth || 0) >= 30, all5: JOBS.every(function (k) { return (j[k] || 0) > 0; }),
+             morning: has(today), streak3: st.best >= 3, streak7: st.best >= 7, stars10: stars >= 10, stars50: stars >= 50 };
+  }
+  function record(which, seconds) {        // a job was finished: count it and return any badges it unlocked
+    var k = dayKey(new Date()), fresh = [];
+    data.jobs[which] = (data.jobs[which] || 0) + 1;
+    (data.days[k] = data.days[k] || []).push(which);
+    data.sec += seconds;
+    var s = achState();
+    ACH.forEach(function (a) { if (s[a[0]] && !data.ach[a[0]]) { data.ach[a[0]] = k; fresh.push(a); } });
+    store('homie-data', JSON.stringify(data));
+    return fresh;
+  }
+  function paintProgress() {
+    var d = T[lang], st = streaks(), got = 0;
+    ACH.forEach(function (a) { if (data.ach[a[0]]) got++; });
+    function cell(v, label) { return '<div><b>' + v + '</b>' + label + '</div>'; }
+    $('stats').innerHTML = cell(stars, d.stat.stars) + cell(st.cur, d.stat.streak) + cell(st.best, d.stat.best) +
+      cell(Object.keys(data.days).length, d.stat.days) + cell(Math.round(data.sec / 60), d.stat.mins) + cell(got + '/' + ACH.length, d.stat.badges);
+    $('jobstats').innerHTML = JOBS.map(function (k) { return '<div>' + JOB_ICO[k] + '<b>' + (data.jobs[k] || 0) + '</b></div>'; }).join('');
+    $('badges').innerHTML = ACH.map(function (a) {
+      return '<li class="' + (data.ach[a[0]] ? '' : 'locked') + '"><span class="ico">' + a[1] + '</span><div><strong>' + d.ach[a[0]][0] + '</strong><span>' + d.ach[a[0]][1] + '</span></div></li>';
+    }).join('');
+  }
+  var freshBadges = [];
+
   // voice: the browser's own speech in the chosen language, pitched up a little; captions always show the same words
   function speak(text) {
     if (!soundOn) return;
@@ -1475,10 +1558,13 @@
     if (screen === 'session') { $('stepname').textContent = d.steps[STEPS[stepI].key][0]; $('caption').textContent = paused ? d.paused : d.steps[STEPS[stepI].key][1]; $('count').textContent = d.stepOf(stepI + 1, STEPS.length); }
     $('donetitle').textContent = d.doneTitle[task];
     if (screen === 'done') $('donetext').textContent = d.done[task];
+    $('newbadge').hidden = !(screen === 'done' && freshBadges.length);
+    $('newbadge').textContent = freshBadges.map(function (a) { return a[1] + ' ' + d.newBadge + d.ach[a[0]][0]; }).join('\n');
+    if (screen === 'progress') paintProgress();
   }
   function show(name) {
     screen = name;
-    $('home').hidden = name !== 'home'; $('sess').hidden = name !== 'session'; $('done').hidden = name !== 'done';
+    $('home').hidden = name !== 'home'; $('sess').hidden = name !== 'session'; $('done').hidden = name !== 'done'; $('prog').hidden = name !== 'progress';
     bedWanted = name !== 'home' && task === 'bed';
     dressWanted = name !== 'home' && task === 'dress';
     washWanted = name !== 'home' && task === 'wash';
@@ -1522,6 +1608,7 @@
     setBrushing(false); setTongue(false);
     if (task === 'teeth') clearGerms(); else if (task === 'bed') { bedPhase = 'bedDone'; bedT = 0; } else if (task === 'dress') { dressPhase = 'dressDone'; dressT = 0; } else if (task === 'wash') { washPhase = 'washDone'; washT = 0; } else { hairPhase = 'hairDone'; hairT = 0; }
     stars += 1; store('zubby-stars', String(stars));
+    freshBadges = record(task, TOTAL);
     $('bigstars').innerHTML = STAR + STAR + STAR;
     show('done'); speak(T[lang].done[task]);
     [523, 659, 784, 1047].forEach(function (f, i) { tone(f, f, 0.22, 0.16, 'triangle', i * 0.13); });   // ta-da!
@@ -2038,6 +2125,8 @@
   $('starthair').addEventListener('click', function () { startSession('hair'); });
   $('again').addEventListener('click', function () { startSession(); });
   $('homebtn').addEventListener('click', function () { hush(); setBrushing(false); setTongue(false); show('home'); });
+  $('starline').addEventListener('click', function () { show('progress'); });
+  $('progback').addEventListener('click', function () { show('home'); });
   $('skip').addEventListener('click', function () { if (paused) { paused = false; } if (stepI + 1 < STEPS.length) enterStep(stepI + 1); else finish(); paint(); });
   $('pause').addEventListener('click', function () {
     paused = !paused;
