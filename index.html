@@ -1139,10 +1139,10 @@
 
   function frame() {
     if (filming) return;
+    requestAnimationFrame(frame);          // queue the next frame first: an error in one frame must never freeze Zubby for good
     var rawDt = clock.getDelta();
     tick(Math.min(0.05, rawDt));
     appTick(Math.min(0.3, rawDt));
-    requestAnimationFrame(frame);
   }
   function tick(dt) {
     simT += dt;
@@ -1633,6 +1633,7 @@
   function startSession(which) {
     if (typeof which === 'string') task = which;
     STEPS = TASKS[task]; TOTAL = STEPS.reduce(function (a, st) { return a + st.dur; }, 0);
+    stepI = 0; stepT = 0;                  // the last job may have had more steps than this one: never carry its step number over
     audioInit(); paused = false; partyT = -1; musT = 0; musN = 0; sillyT = 6; zfx('select');
     if (task === 'teeth') resetGerms();    // a fresh crowd of germs to scrub away
     else if (task === 'bed') { bedPhase = 'bedPrep'; bedT = 0; }
