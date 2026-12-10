@@ -768,7 +768,7 @@
       hairY: function (x, z) { return 0.80 + 0.92 * Math.sqrt(Math.max(0.05, 1 - (x * x + (z - 0.02) * (z - 0.02)) / 0.4356)) - 0.04; },
       combY: function (x) { return 0.80 + 0.92 * Math.sqrt(Math.max(0.3, 1 - x * x / 0.4356)) + 0.22; },
       faceZ: function (x, y) { var z = 1.8, d; for (var i = 0; i < 90; i++) { d = zelCore0(x, y, z); if (d < 0.002) break; z -= d * 0.8; } return z; },
-      voice: { pitch: 0.85, f: 215, k: 1.0 },
+      voice: { pitch: 0.6, rate: 0.9, f: 200, k: 0.95, w: 1 },   // low, slow and hoarse: he wheezes
       nature: ['tall', 'wave']               // he is rubber: see "A nature of his own"
     }
   }, who = null;                         // who: the one on stage
@@ -1174,27 +1174,89 @@
   // iPhone/iPad: with the ring switch on silent, web audio is muted unless the page counts as media playback.
   // Declaring a "playback" audio session and keeping a silent <audio> element looping makes the sound
   // play in silent mode too (it still follows the volume buttons and the app's own sound button).
-  var keep = null;
+  // The silence runs at the same rate as the web audio (iOS drags the web audio down to match it otherwise),
+  // and comes as a data: address, which also loads where the page is shown inside another one.
+  var keep = null, acRan = false;
+  function silence() {
+    var r = (ac && ac.sampleRate) || 48000, n = r >> 1, b = new Uint8Array(44 + n), dv = new DataView(b.buffer), txt = '', w = function (o, t) { for (var i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+    w(0, 'RIFF'); dv.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, r, true); dv.setUint32(28, r, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); w(36, 'data'); dv.setUint32(40, n, true); b.fill(128, 44);
+    for (var i = 0; i < b.length; i += 8192) txt += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+    return 'data:audio/wav;base64,' + btoa(txt);
+  }
   function keepAlive(on) {
     try {
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
       if (on && !keep) {
-        var n = 8000, b = new Uint8Array(44 + n), dv = new DataView(b.buffer), w = function (o, t) { for (var i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
-        w(0, 'RIFF'); dv.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
-        dv.setUint32(24, 8000, true); dv.setUint32(28, 8000, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); w(36, 'data'); dv.setUint32(40, n, true); b.fill(128, 44);
-        keep = document.createElement('audio'); keep.setAttribute('playsinline', ''); keep.loop = true;
-        keep.src = URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); keep.style.display = 'none'; document.body.appendChild(keep);
+        audioInit();
+        keep = document.createElement('audio'); keep.setAttribute('playsinline', ''); keep.setAttribute('x-webkit-airplay', 'deny'); keep.preload = 'auto'; keep.loop = true;
+        try { keep.disableRemotePlayback = true; } catch (e) {}
+        keep.src = silence(); keep.style.display = 'none'; document.body.appendChild(keep);
       }
       if (keep) { if (on) { if (keep.paused) { var pr = keep.play(); if (pr && pr.catch) pr.catch(function () {}); } } else keep.pause(); }
       if (on && ac && ac.state !== 'running') { var rp = ac.resume(); if (rp && rp.catch) rp.catch(function () {}); }
     } catch (e) {}
   }
-  ['touchend', 'pointerdown', 'click'].forEach(function (ev) { document.addEventListener(ev, function () { if (soundOn) keepAlive(true); }, { passive: true }); });
+
+  // ---------- Staying awake ----------
+  // Nobody touches the screen during a job, so the phone would dim and lock halfway through it. Where the
+  // browser has a wake lock, we ask for one. iPhones need more: there the lock is missing or does nothing
+  // in some places (older versions, a page shown inside another app), so a tiny silent black film also
+  // plays, out of sight. A playing film with a sound track keeps the screen on, and it counts as media
+  // playback, which lets our sound through in silent mode as well. It must not be muted or set to loop,
+  // or it stops counting: it is wound back by hand instead.
+  var AWAKE_FILM = 'data:video/mp4;base64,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MTMxIG1lPXVtaCBzdWJtZT0xMCBwc3k9MSBwc3lfcmQ9Mi4wMDowLjcwIG1peGVkX3JlZj0xIG1lX3JhbmdlPTI0IGNocm9tYV9tZT0xIHRyZWxsaXM9MiA4eDhkY3Q9MCBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tNCB0aHJlYWRzPTQgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0wIHdlaWdodHA9MCBrZXlpbnQ9NSBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD01IHJjPWNyZiBtYnRyZWU9MSBjcmY9NDAuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMjAAgAAAAFVliIICmc5MUAASB777777777766666666666666666666666666666666666666666666666666666666666666666666666666666666666666668ARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAAhBmhwFM5wMkAEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAAhBmioBTOcDJAEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAIQZo7AUznAyQBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAIQZpJAFM5wMkBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAABVZYiBAL5zkxQABL7vvvvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAIQZocBTOcDJABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAIQZoqAUznAyQBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAIQZo7ATznAyQBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAACEGaSQBLOcDJARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAH';
+  var APPLE_TOUCH = /iP(hone|ad|od)/.test(navigator.userAgent || '') || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
+  var awake = { want: false, lock: null, asking: false, denied: false, film: null, bad: false };
+  function awakeFilm() {
+    if (awake.bad) return;
+    try {
+      var v = awake.film;
+      if (!v) {
+        v = awake.film = document.createElement('video');
+        v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); v.setAttribute('x-webkit-airplay', 'deny'); v.setAttribute('title', 'Homie');
+        v.preload = 'auto';
+        try { v.disableRemotePlayback = true; v.disablePictureInPicture = true; } catch (e) {}
+        v.addEventListener('timeupdate', function () { if (v.currentTime > 1) v.currentTime = Math.random() * 0.4; });
+        // a browser that can only show films full screen, or cannot play this one: do without
+        v.addEventListener('webkitbeginfullscreen', function () { awake.bad = true; try { v.pause(); v.webkitExitFullscreen(); } catch (e) {} });
+        v.addEventListener('error', function () { awake.bad = true; });
+        v.src = AWAKE_FILM;
+      }
+      if (v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+    } catch (e) {}
+  }
+  function stayAwake(on) {                 // switching it on has to happen in a tap: a film only starts from one
+    awake.want = on;
+    try {
+      if (!on) {
+        if (awake.lock) { var held = awake.lock; awake.lock = null; held.release().catch(function () {}); }
+        if (awake.film) awake.film.pause();
+        return;
+      }
+      if (navigator.wakeLock && !awake.denied) {
+        if (!awake.lock && !awake.asking) {
+          awake.asking = true;
+          navigator.wakeLock.request('screen').then(function (l) {
+            awake.asking = false; awake.lock = l;
+            l.addEventListener('release', function () { if (awake.lock === l) awake.lock = null; });   // the browser lets go by itself when the page is hidden
+            if (!awake.want) stayAwake(false);
+          }, function () { awake.asking = false; if (!document.hidden) awake.denied = true; if (awake.want) awakeFilm(); });
+        }
+        if (!APPLE_TOUCH) return;
+      }
+      awakeFilm();
+    } catch (e) {}
+  }
+  ['touchend', 'pointerdown', 'click'].forEach(function (ev) { document.addEventListener(ev, function () { if (soundOn) keepAlive(true); if (awake.want) stayAwake(true); }, { passive: true }); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) keepAlive(false); else if (soundOn && keep) keepAlive(true); });
   function audioOk() {
     if (!ac || !soundOn || filming) return false;
-    if (ac.state === 'suspended') { try { ac.resume(); } catch (e) {} }
-    return true;
+    if (ac.state === 'running') { acRan = true; return true; }
+    try { var rp = ac.resume(); if (rp && rp.catch) rp.catch(function () {}); } catch (e) {}
+    // Before its first run, sounds may queue up for the moment it starts. After that a stalled context (the
+    // phone slept, a call came in) is given nothing: it would all burst out together when it wakes.
+    return !acRan;
   }
   function env(g, t0, dur, vol) {
     g.gain.setValueAtTime(0.0001, t0);
@@ -1302,6 +1364,7 @@
       var go = t < 2.05;
       if (cue(t0, t, 0)) { tone(120, 95, 0.3, 0.12); tone(130, 560, 1.05, 0.07, 'triangle', 0.3, 19); hiss(500, 2400, 1.0, 0.035, 7, 0.35); zfx('heave'); }   // rubber creaking as it goes
       if (cue(t0, t, 2.05)) { tone(560, 70, 0.45, 0.2, 'triangle', 0, 15); zfx('boing'); }
+      if (cue(t0, t, 2.7)) zfx('phew');
       want.tall = go ? smooth(0.3, 1.35, t) - 0.3 * smooth(0, 0.22, t) * (1 - smooth(0.25, 0.55, t)) : 0;
       want.up = go ? smooth(0.4, 1.1, t) : 0;
       want.strain = go ? smooth(0.9, 1.4, t) : 0;
@@ -1312,6 +1375,7 @@
       if (cue(t0, t, 0)) tone(160, 420, 0.4, 0.07, 'triangle', 0, 17);
       if (cue(t0, t, 0.5)) zfx('wave');
       if (cue(t0, t, 3.55)) tone(420, 110, 0.3, 0.12, 'triangle', 0, 15);
+      if (cue(t0, t, 3.8)) zfx('phew');
       want.out = t < 3.55 ? smooth(0, 0.45, t) : 0;
       want.amp = 0.22 * smooth(0.4, 1.0, t) * (1 - smooth(2.9, 3.5, t));
       want.wide = 1.9 + 1.35 * Math.max(0, rub.out);
@@ -1900,7 +1964,10 @@
   }
   var freshBadges = [];
 
-  // voice: the browser's own speech in the chosen language, pitched up a little; captions always show the same words
+  // voice: the browser's own speech in the chosen language, at the pitch and pace of whoever is on stage (that is all
+  // a browser lets us change, so a hoarse character also breathes in before a line and wheezes out after it);
+  // captions always show the same words
+  var spoken = 0;
   function speak(text) {
     if (!soundOn) return;
     try {
@@ -1923,11 +1990,12 @@
         if (sc > best) { best = sc; pick = v; }
       }
       if (pick) u.voice = pick;
-      u.pitch = who.voice.pitch; u.rate = 0.95; u.volume = 1;
+      u.pitch = who.voice.pitch; u.rate = who.voice.rate || 0.95; u.volume = 1;
+      if (who.voice.w) { var mine = ++spoken; zfx('gasp'); u.onend = function () { if (mine === spoken && !paused) zfx('phew'); }; }
       ss.speak(u);
     } catch (e) {}
   }
-  function hush() { try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {} }
+  function hush() { spoken++; try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {} }
   function say(text) { $('caption').textContent = text; speak(text); }
   function named(text) { return text.replace(/\{name\}/g, T[lang].name[who.id]); }   // the words are the same for both monsters, bar the name
   function line(key) { return named(T[lang].steps[key][1]); }                        // what is said in a step
@@ -1985,6 +2053,7 @@
     STEPS = TASKS[task]; TOTAL = STEPS.reduce(function (a, st) { return a + st.dur; }, 0);
     stepI = 0; stepT = 0;                  // the last job may have had more steps than this one: never carry its step number over
     audioInit(); paused = false; partyT = -1; musT = 0; musN = 0; sillyT = 6; zfx('select');
+    stayAwake(true);                       // the screen stays on until the job and its celebration are over
     if (task === 'teeth') resetGerms();    // a fresh crowd of germs to scrub away
     else if (task === 'bed') { bedPhase = 'bedPrep'; bedT = 0; }
     else if (task === 'dress') { buildClothes(); dressPhase = 'dressPrep'; dressT = 0; dressCue = 0; }
@@ -2486,7 +2555,7 @@
   // ---------- Cartoon voice, silly sounds and the brushing tune ----------
   // A second little sound kit: a formant "voice" (sawtooth through vowel filters), a pocketful of silly
   // noises, and a tune with bass, drum and melody. It has its own reverb and runs beside the effects above.
-  var zx = null, VOX = { f: 300, k: 1.15 }, VOXGAIN = 3;
+  var zx = null, VOX = { f: 300, k: 1.15, w: 0 }, VOXGAIN = 3;   // f: how high the voice is, k: how small the mouth, w: how hoarse
   function zInit() {
     if (zx || !ac) return;
     try {
@@ -2517,14 +2586,46 @@
   function pluck(m, t, vol, dest) { var f = mf(m); zOsc('sine', f, t, 0.34, vol, dest); zOsc('sine', f * 4, t, 0.06, vol * 0.3, dest); }
   var VOW = { a: [850, 1300, 2700], o: [480, 880, 2500], u: [330, 750, 2300], i: [290, 2300, 3100], e: [500, 1850, 2600] };
   function vox(t, v, dur, m0, m1, vol, trem) {
-    var f0 = VOX.f * m0, f1 = VOX.f * (m1 || m0); vol = (vol || 0.5) * VOXGAIN;
+    var f0 = VOX.f * m0, f1 = VOX.f * (m1 || m0), W = VOX.w; vol = (vol || 0.5) * VOXGAIN;
     var o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
     var vib = ac.createOscillator(), vg = ac.createGain(); vib.frequency.value = 6.5; vg.gain.value = f0 * 0.025; vib.connect(vg); vg.connect(o.frequency);
     var g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.035, dur * 0.3)); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    VOW[v].forEach(function (F, i) { var b = ac.createBiquadFilter(), fg = ac.createGain(); b.type = 'bandpass'; b.frequency.value = F * VOX.k; b.Q.value = 7; fg.gain.value = [1, 0.7, 0.3][i]; o.connect(b); b.connect(fg); fg.connect(g); });
+    var src = o, air = null;
+    if (W) {
+      // a hoarse throat: the note itself is weak and crackles (it is chopped at a low, unsteady rate), a lot
+      // of air hisses through the same vowel, and a thin whistle rides on top
+      src = ac.createGain(); src.gain.value = VOXH.note;
+      var fry = ac.createOscillator(), fd = ac.createGain(); fry.type = 'sawtooth'; fd.gain.value = VOXH.note * 0.95 * W;
+      fry.frequency.setValueAtTime(46 + 16 * Math.random(), t); fry.frequency.linearRampToValueAtTime(34 + 16 * Math.random(), t + dur);
+      fry.connect(fd); fd.connect(src.gain); o.connect(src); fry.start(t); fry.stop(t + dur + 0.05);
+      var nz = ac.createBufferSource(), wh = ac.createBiquadFilter(), wg = ac.createGain(); nz.buffer = noiseBuf; nz.loop = true;
+      air = ac.createGain(); air.gain.value = VOXH.air * W; nz.connect(air);
+      wh.type = 'bandpass'; wh.Q.value = 26; wh.frequency.setValueAtTime(f0 * 6.4, t); wh.frequency.exponentialRampToValueAtTime(f1 * 6.4, t + dur);
+      wg.gain.value = VOXH.whistle * W; nz.connect(wh); wh.connect(wg); wg.connect(g);
+      nz.start(t, Math.random() * 0.5); nz.stop(t + dur + 0.05);
+    }
+    VOW[v].forEach(function (F, i) {
+      var b = ac.createBiquadFilter(), fg = ac.createGain(); b.type = 'bandpass'; b.frequency.value = F * VOX.k; b.Q.value = 7; fg.gain.value = [1, 0.7, 0.3][i];
+      src.connect(b); if (air) air.connect(b); b.connect(fg); fg.connect(g);
+    });
     var out = g;
     if (trem) { var tr = ac.createOscillator(), tg = ac.createGain(), m = ac.createGain(); m.gain.value = 0.5; tr.frequency.value = trem; tg.gain.value = 0.5; tr.connect(tg); tg.connect(m.gain); g.connect(m); out = m; tr.start(t); tr.stop(t + dur + 0.05); }
     out.connect(zx.fx); o.start(t); vib.start(t); o.stop(t + dur + 0.05); vib.stop(t + dur + 0.05);
+  }
+  var VOXH = { note: 0.75, air: 0.85, whistle: 1.4 };   // the mix of a hoarse voice: what is left of the note, the air, the whistle
+  // a breath through a tight throat: rushing air, and two thin wavering whistles (rising on the way in, falling on the way out)
+  function wheeze(t, dur, vol, inward) {
+    var n = ac.createBufferSource(), a = ac.createBiquadFilter(), ag = ac.createGain(), g = ac.createGain(); n.buffer = noiseBuf; n.loop = true;
+    a.type = 'bandpass'; a.Q.value = 0.9; a.frequency.setValueAtTime(inward ? 700 : 1500, t); a.frequency.exponentialRampToValueAtTime(inward ? 1700 : 600, t + dur); ag.gain.value = 0.3;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * (inward ? 0.6 : 0.15)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    n.connect(a); a.connect(ag); ag.connect(g);
+    [[1, 5], [1.5, 2.5]].forEach(function (p, i) {
+      var w = ac.createBiquadFilter(), wg = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain(), fa = (inward ? 1250 : 1900) * p[0], fb = (inward ? 2000 : 1150) * p[0];
+      w.type = 'bandpass'; w.Q.value = 30; w.frequency.setValueAtTime(fa, t); w.frequency.exponentialRampToValueAtTime(fb, t + dur);
+      l.frequency.value = 9 + 4 * i; lg.gain.value = fa * 0.035; l.connect(lg); lg.connect(w.frequency); wg.gain.value = p[1];
+      n.connect(w); w.connect(wg); wg.connect(g); l.start(t); l.stop(t + dur + 0.05);
+    });
+    g.connect(zx.fx); n.start(t, Math.random() * 0.5); n.stop(t + dur + 0.05);
   }
   var ZS = {
     select: function (t) { vox(t, 'a', 0.15, 1, 1.25); vox(t + 0.16, 'i', 0.24, 1.5, 1.35); },
@@ -2534,6 +2635,8 @@
     whee: function (t) { vox(t, 'i', 0.3, 1, 2, 0.45); vox(t + 0.3, 'i', 0.35, 2, 1.1, 0.45); },
     giggle: function (t) { for (var i = 0; i < 5; i++) { zNoise(t + i * 0.12, 0.04, 0.15, 'highpass', 3000); vox(t + i * 0.12 + 0.02, 'i', 0.09, 1.9 - i * 0.13, 1.7 - i * 0.13, 0.45); } },
     bleh: function (t) { vox(t, 'e', 0.8, 1.1, 0.8, 0.6, 11); },
+    gasp: function (t) { wheeze(t, 0.45, 1.5, true); },                                         // a whistling breath in...
+    phew: function (t) { wheeze(t, 0.95, 1.6, false); },                                       // ...and a long one out
     heave: function (t) { vox(t + 0.3, 'e', 1.5, 0.8, 1.45, 0.42, 15); },                       // "nnngh": straining upwards
     wave: function (t) { for (var i = 0; i < 3; i++) { vox(t + i * 0.87, 'u', 0.44, 1, 1.5, 0.36); vox(t + 0.435 + i * 0.87, 'o', 0.44, 1.5, 1, 0.36); } },   // "woo-oh", up and down with the wave
     buzz: function (t) { vox(t, 'u', 0.65, 0.8, 0.85, 0.6, 26); zNoise(t, 0.65, 0.05, 'bandpass', 5200, 2); },
@@ -2591,6 +2694,7 @@
     }
   }
   function appTick(dt) {
+    if (awake.want && !((screen === 'session' && !paused) || partyT >= 0)) stayAwake(false);   // nothing to watch any more: the phone may sleep again
     if (partyT >= 0) {                     // celebration: three happy jumps (the middle one is a move of his own, if he has any)
       var before = partyT; partyT += dt;
       [0.4, 1.9, 3.4].forEach(function (at, i) { if (before < at && partyT >= at && !(i === 1 && startMove()) && !MOVE.id) jump(); });
@@ -2624,13 +2728,19 @@
   $('starline').addEventListener('click', function () { show('progress'); });
   $('progback').addEventListener('click', function () { show('home'); });
   $('quit').addEventListener('click', function () { hush(); paused = false; setBrushing(false); setTongue(false); show('home'); });
-  $('skip').addEventListener('click', function () { if (paused) { paused = false; } if (stepI + 1 < STEPS.length) enterStep(stepI + 1); else finish(); paint(); });
-  $('pause').addEventListener('click', function () {
-    paused = !paused;
+  $('skip').addEventListener('click', function () { if (paused) { paused = false; stayAwake(true); } if (stepI + 1 < STEPS.length) enterStep(stepI + 1); else finish(); paint(); });
+  function setPaused(p) {
+    if (screen !== 'session' || paused === p) return;
+    paused = p;
     if (paused) { hush(); setBrushing(false); $('caption').textContent = T[lang].paused; }
     else { var st = STEPS[stepI]; if (st.mode >= 0) setBrushing(true, st.mode); $('caption').textContent = line(st.key); }
     $('pause').textContent = paused ? T[lang].resume : T[lang].pause;
-  });
+    stayAwake(!paused);
+  }
+  $('pause').addEventListener('click', function () { setPaused(!paused); });
+  // The phone was locked, or another app came up, in the middle of a job: wait there. Tapping "Keep going"
+  // carries on from the same place - and a tap is also what lets the sound and the wake lock start again.
+  document.addEventListener('visibilitychange', function () { if (document.hidden) setPaused(true); else if (awake.want) stayAwake(true); });
   $('lang').addEventListener('click', function (e) {
     var b = e.target.closest('[data-lang]'); if (!b) return;
     lang = b.getAttribute('data-lang'); store('zubby-lang', lang); hush(); paint();
@@ -2653,7 +2763,7 @@
     ch.root.visible = true;
     arms = ch.arms; armMesh = ch.armMesh; eyes = ch.eyes; BRUSH_MODES = ch.modes; CL = ch.CL || null;
     fingers.forEach(function (m) { m.material = ch.handMat; });
-    VOX.f = ch.voice.f; VOX.k = ch.voice.k;
+    VOX.f = ch.voice.f; VOX.k = ch.voice.k; VOX.w = ch.voice.w || 0;
     // hair and soap bubbles sit on his own head and face
     locks.forEach(function (o) { o.m.material = ch.hairMat; o.m.position.set(o.x, ch.hairY(o.x, HROWS[o.row]), HROWS[o.row]); });
     bubbles.forEach(function (o) { o.m.position.set(o.x, o.y, ch.faceZ(o.x, o.y) + o.r * 0.45); });
