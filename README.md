@@ -1,6 +1,6 @@
 # Homie
 
-A morning-routine companion for kids. A friendly 3D monster shows how to brush teeth, make the bed, get dressed, wash face and comb hair. There are two to choose from on the home screen: teal Zubby and green, slimy Zelly. English and Russian, with voice and sound.
+A morning-routine companion for kids. A friendly 3D monster shows how to brush teeth, make the bed, get dressed, wash face and comb hair. There are two to choose from on the home screen: teal Zubby and green, slimy Zelly. Each can have a nature of his own on top of the shared routines: Zelly is rubber, so now and then (or when tapped) he stretches up tall on long thin legs, or spreads his arms and sends a wave rolling from hand to hand. English and Russian, with voice and sound.
 
 **Open the app:** https://kirilyukvv.github.io/Homie/
 

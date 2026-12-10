@@ -323,7 +323,7 @@
   // Limb rig: legs and arms rotate rigidly about hip / shoulder pivots (weights are baked
   // per vertex from the distance fields), and the normals rotate with them.
   var HIP_Y = -0.92, LEG_LEN = 1.62 - 0.92;
-  var walkU = { uLeg: { value: new THREE.Vector4() }, uArm: { value: new THREE.Vector2() }, uMouth: { value: 0 } };
+  var walkU = { uLeg: { value: new THREE.Vector4() }, uArm: { value: new THREE.Vector2() }, uMouth: { value: 0 }, uTall: { value: 0 } };
   // Mouth: the skin around the opening is squeezed towards a line just under the upper lip,
   // so the jaw comes up and the mouth narrows (teeth and tongue follow the same mapping in JS)
   var MOUTH_Y = 0.45;
@@ -333,7 +333,7 @@
     'float mw = (1.0 - mfade) * (1.0 - smoothstep(0.62, 0.9, abs(position.x))) * smoothstep(0.05, 0.3, position.z);',
     'transformed.y -= mdy * uMouth * mw;'
   ].join('\n');
-  var RIG_DECL = 'attribute float aLeg;\nattribute float aArm;\nuniform vec4 uLeg;\nuniform vec2 uArm;';
+  var RIG_DECL = 'attribute float aLeg;\nattribute float aArm;\nuniform vec4 uLeg;\nuniform vec2 uArm;\nuniform float uTall;';
   var RIG_SETUP = [
     'float rigR = step(0.0, position.x);',
     'float rigS = rigR * 2.0 - 1.0;',
@@ -350,6 +350,10 @@
     'vec3 rigHip = vec3(rigS * 0.47, ' + HIP_Y.toFixed(2) + ', 0.02);',
     'vec3 rigP = transformed - rigHip;',
     'rigP.y *= 1.0 - rigLeg.y * aLeg;',
+    // rubber legs (uTall: how much longer they are): the shin pulls out long and thin, and the foot rides down whole on the end of it
+    'float rigQ = clamp((-rigP.y - 0.06) / 0.28, 0.0, 1.0);',
+    'rigP.xz *= 1.0 - (1.0 - pow(1.0 + uTall * 3.57, -0.45)) * smoothstep(0.0, 0.4, rigQ) * (1.0 - smoothstep(0.6, 1.0, rigQ)) * aLeg;',
+    'rigP.y -= uTall * rigQ * rigQ * (3.0 - 2.0 * rigQ) * aLeg;',
     'rigP.yz = vec2(rigP.y * rigLc - rigP.z * rigLs, rigP.y * rigLs + rigP.z * rigLc);',
     'transformed = rigP + rigHip;',
     'vec3 rigSh = vec3(rigS * 0.93, 0.24, 0.04);',
@@ -362,6 +366,7 @@
   depthMat.onBeforeCompile = function (sh) {
     sh.uniforms.uLeg = walkU.uLeg;
     sh.uniforms.uArm = walkU.uArm;
+    sh.uniforms.uTall = walkU.uTall;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + RIG_DECL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + RIG_SETUP + '\n' + RIG_POS);
@@ -387,6 +392,7 @@
     }) };
     sh.uniforms.uLeg = walkU.uLeg;
     sh.uniforms.uArm = walkU.uArm;
+    sh.uniforms.uTall = walkU.uTall;
     sh.uniforms.uMouth = walkU.uMouth;
     sh.uniforms.uSpotCol = { value: col(ORANGE) };
     sh.uniforms.uDarkCol = { value: col('#04302f') };
@@ -420,6 +426,7 @@
   slimeMat.onBeforeCompile = function (sh) {
     sh.uniforms.uLeg = walkU.uLeg;
     sh.uniforms.uArm = walkU.uArm;
+    sh.uniforms.uTall = walkU.uTall;
     sh.uniforms.uMouth = walkU.uMouth;
     sh.uniforms.uDipCol = { value: col(MOSS) };
     sh.uniforms.uDarkCol = { value: col('#0b3312') };
@@ -440,21 +447,50 @@
       ].join('\n'))
       .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb *= mix(1.0, 0.28, dentF);\n#include <tonemapping_fragment>');
   };
-  // his arms are separate pieces: the same green, with the paws dipped too (local y runs down the arm)
-  var slimeArm = vinyl(SLIME, MATTE);
-  slimeArm.onBeforeCompile = function (sh) {
-    sh.uniforms.uDipCol = { value: col(MOSS) };
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vOP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uDipCol;\nvarying vec3 vOP;')
-      .replace('#include <color_fragment>', [
-        '#include <color_fragment>',
-        'float dip = -0.42 + 0.03 * sin(vOP.x * 19.0 + vOP.z * 11.0) + 0.02 * sin(vOP.z * 27.0 - vOP.x * 5.0);',
-        'diffuseColor.rgb = mix(diffuseColor.rgb, uDipCol, 1.0 - smoothstep(dip - 0.006, dip + 0.006, vOP.y));'
-      ].join('\n'));
-  };
+  // his arms are separate pieces: the same green, with the paws dipped too (local y runs down the arm).
+  // They are rubber. uWave pulls the arm out long and thin between shoulder and wrist (the paw rides on
+  // the end of it, whole) and runs a wave along it: x is the height of the wave, y its phase at the
+  // shoulder, z the phase per unit of length, w the extra length.
+  var ARM_WAVE = [
+    'float wvQ = clamp((-position.y - 0.05) / 0.37, 0.0, 1.0);',
+    'float wvR = wvQ * wvQ * (3.0 - 2.0 * wvQ);',
+    'float wvS = -position.y + uWave.w * wvR;',                       // how far along the stretched arm this point is
+    'float wvT = clamp((wvS - 0.12) / 0.5, 0.0, 1.0);',               // the shoulder stays put; the wave grows along the arm
+    'float wvA = uWave.y - uWave.z * wvS;'
+  ].join('\n');
+  var ARM_WAVE_NORMAL = 'objectNormal.y += uWave.x * (12.0 * wvT * (1.0 - wvT) * sin(wvA) - wvT * wvT * (3.0 - 2.0 * wvT) * uWave.z * cos(wvA)) * objectNormal.x;';
+  var ARM_WAVE_POS = [
+    'transformed.xz *= 1.0 - (1.0 - pow(1.0 + uWave.w * 2.7, -0.45)) * smoothstep(0.0, 0.35, wvQ) * (1.0 - smoothstep(0.65, 1.0, wvQ));',
+    'transformed.y -= uWave.w * wvR;',
+    'transformed.x += uWave.x * wvT * wvT * (3.0 - 2.0 * wvT) * sin(wvA);'
+  ].join('\n');
+  var armWave = [{ value: new THREE.Vector4() }, { value: new THREE.Vector4() }];   // left arm, right arm
+  function slimeArm(u) {                  // the skin of one arm, and the matching material for its shadow
+    var m = vinyl(SLIME, MATTE), d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    m.onBeforeCompile = function (sh) {
+      sh.uniforms.uDipCol = { value: col(MOSS) };
+      sh.uniforms.uWave = u;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vOP;\nuniform vec4 uWave;')
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + ARM_WAVE + '\n' + ARM_WAVE_NORMAL)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;\n' + ARM_WAVE_POS);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uDipCol;\nvarying vec3 vOP;')
+        .replace('#include <color_fragment>', [
+          '#include <color_fragment>',
+          'float dip = -0.42 + 0.03 * sin(vOP.x * 19.0 + vOP.z * 11.0) + 0.02 * sin(vOP.z * 27.0 - vOP.x * 5.0);',
+          'diffuseColor.rgb = mix(diffuseColor.rgb, uDipCol, 1.0 - smoothstep(dip - 0.006, dip + 0.006, vOP.y));'
+        ].join('\n'));
+    };
+    d.onBeforeCompile = function (sh) {
+      sh.uniforms.uWave = u;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform vec4 uWave;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + ARM_WAVE + '\n' + ARM_WAVE_POS);
+    };
+    return { skin: m, depth: d };
+  }
+  var slimeArms = [slimeArm(armWave[0]), slimeArm(armWave[1])];
 
   // ---------- Character ----------
   var monster = new THREE.Group();
@@ -714,7 +750,7 @@
       id: 'zubby', body: function (x, y, z) { return bodyOnly(Math.abs(x), y, z); }, core: core, core0: core, sdf: sdf, sdf0: sdf, arm: armSdf,
       box: [-1.5, -1.76, -1.2, 1.5, 1.96, 1.3], armBox: [0.6, -0.8, -0.42, 1.62, 0.52, 0.5], legX: 0.95, spots: true,
       shoulder: ZUB_SH, tilt: 0.4, armAt: [0.42, 0.56, 0.68, 0.80], armR: [0.16, 0.2, 0.19, 0.13], stretch: 1.95,
-      skinMat: bodyMat, armMat: skin, lidMat: skin, handMat: skin,
+      skinMat: bodyMat, armMat: [skin, skin], lidMat: skin, handMat: skin,
       eye: { x: 0.68, y: 1.32, z: 0.15, r: 0.375, ball: cream, pupil: 0.135, gaze: [[0.26, -0.20], [-0.14, 0.30]], rest: 0, scowl: 0 },
       hair: '#ff8f1f', combLen: 0.95, sleeve: [0.21, 0.255, 0.36, 0.85], brow: [0.42, 0.9, 0.7],
       hairY: function (x, z) { var t = 0.87; return 1.18 * Math.sqrt(Math.max(0.05, 1 - (x / t) * (x / t) - (z / (0.88 * t)) * (z / (0.88 * t)))) - 0.04; },
@@ -726,13 +762,14 @@
       id: 'zelly', prepare: zelPrepare, body: zelBody, core: zelCore, core0: zelCore0, sdf: zelSdf, sdf0: zelSdf0, arm: zelArm,
       box: [-1.26, -1.76, -1.14, 1.26, 1.94, 1.16], armBox: [0.62, -0.84, -0.36, 1.9, 0.5, 0.44], legX: 1.2,
       shoulder: ZEL_SH, tilt: ZEL_TILT, armAt: [0.36, 0.5, 0.64, 0.78], armR: [0.2, 0.22, 0.23, 0.15], stretch: 2.3,
-      skinMat: slimeMat, armMat: slimeArm, lidMat: slime, handMat: moss,
+      skinMat: slimeMat, armMat: [slimeArms[0].skin, slimeArms[1].skin], armDepth: [slimeArms[0].depth, slimeArms[1].depth], lidMat: slime, handMat: moss,
       eye: { x: ZEL_EYE.x, y: ZEL_EYE.y, z: ZEL_EYE.z, r: ZEL_EYE.r, ball: yolk, lid: 1.08, pupil: 0.075, gaze: [[0.04, 0.1], [0.04, -0.1]], rest: 0.34, scowl: 0.75 },
       hair: MOSS, bald: true, combLen: 0.95, sleeve: [0.27, 0.255, 0.34, 1], brow: [0.34, 1.36, 0.64],
       hairY: function (x, z) { return 0.80 + 0.92 * Math.sqrt(Math.max(0.05, 1 - (x * x + (z - 0.02) * (z - 0.02)) / 0.4356)) - 0.04; },
       combY: function (x) { return 0.80 + 0.92 * Math.sqrt(Math.max(0.3, 1 - x * x / 0.4356)) + 0.22; },
       faceZ: function (x, y) { var z = 1.8, d; for (var i = 0; i < 90; i++) { d = zelCore0(x, y, z); if (d < 0.002) break; z -= d * 0.8; } return z; },
-      voice: { pitch: 0.85, f: 215, k: 1.0 }
+      voice: { pitch: 0.85, f: 215, k: 1.0 },
+      nature: ['tall', 'wave']               // he is rubber: see "A nature of his own"
     }
   }, who = null;                         // who: the one on stage
   var eyes = [];
@@ -764,12 +801,14 @@
     ag.translate(-S.x, -S.y, -S.z);
     ag.rotateZ(-ch.tilt);                  // lay the arm straight down its own axis so it can stretch along it
     ch.arms = []; ch.armMesh = [];
-    [-1, 1].forEach(function (sd) {
+    [-1, 1].forEach(function (sd, n) {
       var pivot = new THREE.Group(), tilt = new THREE.Group();   // pivot: shoulder joint; tilt: the resting outward lean
       pivot.position.set(sd * S.x, S.y, S.z);
       pivot.scale.x = sd;
       tilt.rotation.z = ch.tilt;
-      ch.armMesh.push(add(new THREE.Mesh(ag, ch.armMat), tilt));
+      var am = add(new THREE.Mesh(ag, ch.armMat[n]), tilt);
+      if (ch.armDepth) { am.customDepthMaterial = ch.armDepth[n]; am.frustumCulled = false; }   // an arm that reshapes itself in its shader
+      ch.armMesh.push(am);
       pivot.add(tilt); root.add(pivot);
       ch.arms.push(pivot);
     });
@@ -1243,6 +1282,69 @@
   var yawnT = -1, yawnClock = 1.2, yawn = 0;      // sleepy yawns while he waits on the home screen
   var swapT = -1, swapTo = null;                  // changing who is on stage: time into the swap, and who is coming
   var sndStep = true, sndPant = false, sndScrub = 0, sndReturn = false, sndTongue = false, sndLanded = true;
+
+  // ---------- A nature of his own ----------
+  // On top of the skeleton they share, each of the cast can have a nature: a layer of moves that nobody
+  // else makes (`nature` in the cast list names them, in the order he plays them). Zelly's is rubber: his
+  // legs and arms pull out long and thin and twang back, so he can stand up as tall as a tower, or spread
+  // his arms and send a wave rolling from one hand through to the other.
+  // A move is a short score: every frame it writes what it is after into `want`. Springs with very little
+  // damping carry the body there (`rub`), and that is what makes him overshoot and wobble like rubber.
+  var want = { tall: 0, up: 0, out: 0, amp: 0, strain: 0, top: 0, wide: 0 };   // top / wide: how much room the picture needs
+  var rub = { tall: 0, tallV: 0, up: 0, upV: 0, out: 0, outV: 0, amp: 0, strain: 0, ph: 0, zoom: 1 };
+  var MOVE = { id: null, t: 0, clock: 3.5, n: 0 };     // the move being played, the time into it, the wait until the next idle one, how many so far
+  var WAVE_K = 3.4, WAVE_HZ = 1.15;                    // the wave: radians per unit of arm, and crests per second
+  var eRub = new THREE.Euler(), qRub = new THREE.Quaternion(), camLook = new THREE.Vector3();
+  function cue(t0, t, at) { return t0 <= at && t > at; }
+  var MOVES = {
+    // stand up tall: a little crouch, then legs, body and arms all pull upwards; a shaky moment at the top; let go, and twang
+    tall: { dur: 3.4, play: function (t0, t) {
+      var go = t < 2.05;
+      if (cue(t0, t, 0)) { tone(120, 95, 0.3, 0.12); tone(130, 560, 1.05, 0.07, 'triangle', 0.3, 19); hiss(500, 2400, 1.0, 0.035, 7, 0.35); zfx('heave'); }   // rubber creaking as it goes
+      if (cue(t0, t, 2.05)) { tone(560, 70, 0.45, 0.2, 'triangle', 0, 15); zfx('boing'); }
+      want.tall = go ? smooth(0.3, 1.35, t) - 0.3 * smooth(0, 0.22, t) * (1 - smooth(0.25, 0.55, t)) : 0;
+      want.up = go ? smooth(0.4, 1.1, t) : 0;
+      want.strain = go ? smooth(0.9, 1.4, t) : 0;
+      want.top = 3.9 + 2.7 * Math.max(0, 0.6 * rub.tall + 0.4 * rub.up);   // the picture grows with him
+    } },
+    // arms out wide, and a wave rolls along them from hand to hand
+    wave: { dur: 4.4, play: function (t0, t) {
+      if (cue(t0, t, 0)) tone(160, 420, 0.4, 0.07, 'triangle', 0, 17);
+      if (cue(t0, t, 0.5)) zfx('wave');
+      if (cue(t0, t, 3.55)) tone(420, 110, 0.3, 0.12, 'triangle', 0, 15);
+      want.out = t < 3.55 ? smooth(0, 0.45, t) : 0;
+      want.amp = 0.22 * smooth(0.4, 1.0, t) * (1 - smooth(2.9, 3.5, t));
+      want.wide = 1.9 + 1.35 * Math.max(0, rub.out);
+    } }
+  };
+  function moveOk() { return !!who.nature && !brushing && gait === 0 && jumpT < 0 && swapT < 0 && armPose.on < 0.02 && screen !== 'session'; }
+  function startMove() {                  // play the next of his own moves, if he is free to
+    if (MOVE.id || !moveOk()) return false;
+    MOVE.id = who.nature[MOVE.n++ % who.nature.length]; MOVE.t = 0;
+    yawnT = -1;
+    return true;
+  }
+  function stopMove() {                   // let go: the springs take him back to his own shape
+    if (MOVE.id) { MOVE.id = null; MOVE.clock = 8 + Math.random() * 5; yawnClock = Math.max(yawnClock, 2.5); }
+    want.tall = want.up = want.out = want.amp = want.strain = want.top = want.wide = 0;
+  }
+  function natureTick(dt) {
+    if (MOVE.id) {
+      if (!moveOk()) stopMove();
+      else { var t0 = MOVE.t; MOVE.t += dt; MOVES[MOVE.id].play(t0, MOVE.t); if (MOVE.t >= MOVES[MOVE.id].dur) stopMove(); }
+    } else if (screen !== 'home') MOVE.clock = 3.5;
+    else if (yawnT < 0 && moveOk()) { MOVE.clock -= dt; if (MOVE.clock <= 0) startMove(); }   // now and then while he waits on the home screen
+    var n = Math.ceil(dt / 0.012), h = dt / n;             // small steps keep such lively springs steady on a slow frame
+    for (var i = 0; i < n; i++) {
+      rub.tallV += ((want.tall - rub.tall) * 130 - rub.tallV * 8.5) * h; rub.tall += rub.tallV * h;
+      rub.upV += ((want.up - rub.up) * 120 - rub.upV * 10) * h; rub.up += rub.upV * h;
+      rub.outV += ((want.out - rub.out) * 120 - rub.outV * 9) * h; rub.out += rub.outV * h;
+    }
+    rub.amp += (want.amp - rub.amp) * (1 - Math.exp(-dt * 7));
+    rub.strain += (want.strain - rub.strain) * (1 - Math.exp(-dt * 10));
+    rub.ph += dt * 2 * Math.PI * WAVE_HZ;
+  }
+
   function setBrushing(on, mode) {
     if (on && brushing && mode !== brushMode) brushB = Math.min(brushB, 0.35);   // switching rows: dip the arm, then come back up
     brushing = on;
@@ -1368,12 +1470,19 @@
     orbit.r += (goal.r - orbit.r) * k;
     target.x += (view.x - target.x) * k; target.y += (view.y - target.y) * k;
     var sp = Math.sin(orbit.ph);
+    // a long stretch needs more room: the camera backs away from his feet (so they stay where they are in the picture), just far enough to fit it
+    natureTick(dt);
+    var tanV = Math.tan(camera.fov * Math.PI / 360), zoomTo = 1;
+    if (want.top) zoomTo = Math.max(zoomTo, want.top / (0.9 * (target.y + orbit.r * tanV)));
+    if (want.wide) zoomTo = Math.max(zoomTo, want.wide / (orbit.r * tanV * camera.aspect));
+    zoomTo = Math.min(1.8, zoomTo);
+    rub.zoom += (zoomTo - rub.zoom) * (1 - Math.exp(-dt * (zoomTo > rub.zoom ? 9 : 5)));
     camera.position.set(
-      target.x + orbit.r * sp * Math.sin(orbit.th),
-      target.y + orbit.r * Math.cos(orbit.ph),
-      target.z + orbit.r * sp * Math.cos(orbit.th)
+      (target.x + orbit.r * sp * Math.sin(orbit.th)) * rub.zoom,
+      (target.y + orbit.r * Math.cos(orbit.ph)) * rub.zoom,
+      target.z + orbit.r * sp * Math.cos(orbit.th) * rub.zoom
     );
-    camera.lookAt(target);
+    camera.lookAt(camLook.set(target.x * rub.zoom, target.y * rub.zoom, target.z));
 
     // idle life: breathing, tongue wag, eyes drifting toward the pointer
     // gait: legs and arms are bent inside the skin shader; the body bobs, leans and travels forward
@@ -1474,7 +1583,7 @@
     // home screen, before the morning routine: every few seconds a big sleepy yawn
     if (screen === 'home' && !brushing && gait === 0 && jumpT < 0) {
       yawnClock -= dt;
-      if (yawnClock <= 0 && yawnT < 0) { yawnT = 0; yawnClock = 7 + Math.random() * 4; zfx('yawn'); }
+      if (yawnClock <= 0 && yawnT < 0 && !MOVE.id) { yawnT = 0; yawnClock = 7 + Math.random() * 4; zfx('yawn'); }
     } else { yawnT = -1; yawnClock = 1.2; }
     yawn = 0;
     if (yawnT >= 0) { yawnT += dt / 2.8; yawn = smooth(0, 0.35, yawnT) * (1 - smooth(0.72, 1, yawnT)); if (yawnT >= 1) yawnT = -1; }
@@ -1493,6 +1602,16 @@
       }
     } else armMesh[0].scale.y = 1;
     if (yawn > 0) { arms[0].rotation.x -= 2.7 * yawn; arms[1].rotation.x -= 2.35 * yawn; }   // arms stretch up overhead
+    // his own moves take the arms over: straight up overhead for the tall stretch, out to the sides to carry the wave
+    var armsOwn = smooth(0, 0.12, Math.max(Math.abs(rub.up), Math.abs(rub.out)));
+    for (var ri = 0; ri < 2; ri++) {
+      var side = ri ? 1 : -1;
+      if (armsOwn > 0.001) {
+        eRub.set(-3.0 * rub.up, 0, side * ((Math.PI / 2 - who.tilt) * rub.out - (who.tilt - 0.14) * rub.up + 0.02 * Math.sin(t * 37 + ri) * rub.strain));
+        arms[ri].quaternion.slerp(qRub.setFromEuler(eRub), armsOwn);
+      }
+      armWave[ri].value.set(rub.amp, rub.ph - side * WAVE_K * SHOULDER.x, side * WAVE_K, Math.max(0, 1.05 * rub.up + rub.out));
+    }
     if (bE > 0.002) {
       // sounds: a "ch" on every half scrub, a sparkle when a pass ends, giggles when the tongue is tickled
       var half = Math.floor(scrub / Math.PI);
@@ -1513,7 +1632,7 @@
 
     // travel: move forward at the gait's ground speed, waddle and lean; camera, light and floor follow
     monster.position.z += dt * A * A * (2 * STEP * W / Math.PI) * (1 + 0.3 * r);
-    monster.rotation.z = -0.035 * sL * A * (1 - 0.4 * r) + 0.014 * Math.sin(t * 46) * wince;
+    monster.rotation.z = -0.035 * sL * A * (1 - 0.4 * r) + 0.014 * Math.sin(t * 46) * wince + 0.011 * Math.sin(t * 43) * rub.strain - 0.22 * rub.amp * Math.cos(rub.ph);
     monster.rotation.y = -0.07 * cL * A * (1 + 0.5 * r) + extraYaw;
     monster.rotation.x = (0.03 + 0.14 * r) * A - 0.09 * yawn;      // leaning back into the yawn
     var mz = monster.position.z;
@@ -1526,6 +1645,9 @@
     var br = Math.sin(t * 1.8);
     var pantB = runF * 0.6 * Math.sin(t * 2 * Math.PI * 1.7 + 0.6);
     var sy = (1 + br * 0.012 * (1 - runF) - pantB * 0.006) * (1 - sqS) * (1 + 0.035 * yawn), sxz = (1 - br * 0.006 * (1 - runF) + pantB * 0.014) * (1 + sqS * 0.6);
+    // rubber: the body goes up with the legs (and flattens when the stretch snaps back past his own shape); a passing wave lifts him a little
+    sy *= (1 + (rub.tall > 0 ? 0.2 : 0.45) * rub.tall) * (1 + 0.18 * rub.amp * Math.sin(rub.ph)); sxz *= 1 - (rub.tall > 0 ? 0.07 : 0.3) * rub.tall;
+    walkU.uTall.value = Math.max(0, 1.25 * rub.tall + 0.02 * Math.sin(t * 39) * rub.strain);
     // changing places: the one on stage shrinks away with a pop and the other springs up in his spot
     var swapS = 1;
     if (swapT >= 0) {
@@ -1536,7 +1658,7 @@
       if (su >= 1) swapT = -1;
     }
     monster.scale.set(sxz * swapS, sy * swapS, sxz * swapS);
-    monster.position.y = -FOOT_Y * sy * swapS + bob + jy;
+    monster.position.y = (walkU.uTall.value - FOOT_Y) * sy * swapS + bob + jy;
     // tongue in / out: a springy slurp back to its root inside the mouth
     // running: tongue goes in, the mouth half closes and he pants - a soft open/close with a small chest pump
     var pant = Math.sin(t * 2 * Math.PI * 1.7);
@@ -1544,6 +1666,7 @@
     var mouthC = runF * (0.5 + 0.045 * pant) * (1 - legJ.w) - 0.2 * legJ.w;
     mouthC = mouthC * (1 - bE) + BM.open * bE;  // brushing: mouth held open (wider for the back of the teeth)
     mouthC -= 0.36 * yawn;                      // yawning: jaw drops wide
+    mouthC += 0.3 * rub.strain - 0.9 * Math.max(0, -rub.tall);   // teeth gritted with the effort of a stretch; a gasp when it lets go
     walkU.uMouth.value = mouthC;
     teeth.forEach(function (o) { o.m.position.y = o.y - (o.y - MOUTH_Y) * mouthC; });
     tongueRoot.position.y = 0.03 - (0.03 - MOUTH_Y) * mouthC - 0.035 * runF;
@@ -1574,6 +1697,10 @@
     var frown = smooth(0.15, 0.85, r * A);
     gx = gx * (1 - frown) + 0.1 * frown; gy *= 1 - frown;
     gx = gx * (1 - bE) + 0.2 * bE; gy *= 1 - 0.8 * bE;          // watching the brush
+    var lookUp = Math.min(1, Math.max(0, rub.up)), lookWave = Math.min(1, rub.amp / 0.15);
+    gx = gx * (1 - lookUp) - 0.3 * lookUp;                      // up, where he is stretching to
+    gy = gy * (1 - lookWave) + 0.42 * Math.sin(rub.ph + 0.5) * lookWave;   // and from side to side with the wave
+    var gasp = Math.min(1, Math.max(0, -3 * rub.tall));         // eyes pop wide as the stretch lets go
     var kg = 1 - Math.exp(-dt * 16);
     blinkClock -= dt;
     if (blinkClock <= 0 && blinkP < 0) { blinkP = 0; SFX.blink(); }
@@ -1609,7 +1736,7 @@
         e.pivot.rotation.x = e.pivot.rotation.x * (1 - gagG) + gax * gagG;
         e.pivot.rotation.y = e.pivot.rotation.y * (1 - gagG) + gay * gagG;
       }
-      e.lid.rotation.x = -Math.PI / 2 + Math.max(e.rest, blink, 0.37 * frown, 0.86 * wince, 0.9 * eyeShut, 0.84 * yawn) * Math.PI;   // squeezed nearly shut in a wince
+      e.lid.rotation.x = -Math.PI / 2 + Math.max(e.rest * (1 - gasp), blink, 0.37 * frown, 0.86 * wince, 0.9 * eyeShut, 0.84 * yawn, 0.56 * rub.strain) * Math.PI;   // squeezed nearly shut in a wince
       e.lid.rotation.z = e.s * 0.42 * Math.max(frown, wince, e.scowl) * (1 - blink);
     });
 
@@ -2007,7 +2134,7 @@
     var ch = who;
     var cloth = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.75, clearcoat: 0, reflectivity: 0.2 });
     cloth.onBeforeCompile = function (sh) {  // same leg rig and mouth squeeze as the skin underneath
-      sh.uniforms.uLeg = walkU.uLeg; sh.uniforms.uArm = walkU.uArm; sh.uniforms.uMouth = walkU.uMouth;
+      sh.uniforms.uLeg = walkU.uLeg; sh.uniforms.uArm = walkU.uArm; sh.uniforms.uMouth = walkU.uMouth; sh.uniforms.uTall = walkU.uTall;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nuniform float uMouth;\n' + RIG_DECL)
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + RIG_SETUP + '\n' + RIG_NORMAL)
@@ -2191,6 +2318,7 @@
     var idx = WASH_ORDER.indexOf(washPhase), tt = washT, DUR = [5, 8, 9, 9, 9, 5][idx], u = Math.min(1, tt / DUR), k = 1 - Math.exp(-dt * 9);
     var tL = null, tR = null, armOn = 0, shut = 0, cue = 0, water = idx >= 1 && idx <= 3 ? 1 : 0;
     var TAP = [-0.8, SBY + 0.42, SINK.z], REST = [1.25, SBY - 0.32, SINK.z - 0.05];
+    REST[1] = (REST[1] - FOOT_Y - monster.position.y) / monster.scale.y;   // the towel lies on the washstand: it does not go up with him when he jumps or stretches
     var tw = REST.slice(), twTilt = 0;
     function scoopAndSplash(cyc) {         // one cycle: dip both hands in the water, lift them, splash
       var c = cyc % 1, WX = 0.3, FX = 0.6, g;
@@ -2406,6 +2534,8 @@
     whee: function (t) { vox(t, 'i', 0.3, 1, 2, 0.45); vox(t + 0.3, 'i', 0.35, 2, 1.1, 0.45); },
     giggle: function (t) { for (var i = 0; i < 5; i++) { zNoise(t + i * 0.12, 0.04, 0.15, 'highpass', 3000); vox(t + i * 0.12 + 0.02, 'i', 0.09, 1.9 - i * 0.13, 1.7 - i * 0.13, 0.45); } },
     bleh: function (t) { vox(t, 'e', 0.8, 1.1, 0.8, 0.6, 11); },
+    heave: function (t) { vox(t + 0.3, 'e', 1.5, 0.8, 1.45, 0.42, 15); },                       // "nnngh": straining upwards
+    wave: function (t) { for (var i = 0; i < 3; i++) { vox(t + i * 0.87, 'u', 0.44, 1, 1.5, 0.36); vox(t + 0.435 + i * 0.87, 'o', 0.44, 1.5, 1, 0.36); } },   // "woo-oh", up and down with the wave
     buzz: function (t) { vox(t, 'u', 0.65, 0.8, 0.85, 0.6, 26); zNoise(t, 0.65, 0.05, 'bandpass', 5200, 2); },
     gargle: function (t) { vox(t, 'o', 1, 0.9, 1, 0.45, 15); for (var i = 0; i < 6; i++) ZS.pop(t + 0.1 + i * 0.14 + Math.random() * 0.05, 0.5); },
     choo: function (t) { for (var i = 0; i < 3; i++) zNoise(t + i * 0.16, 0.11, 0.9, 'bandpass', i % 2 ? 2400 : 3300, 1.4); },
@@ -2461,9 +2591,9 @@
     }
   }
   function appTick(dt) {
-    if (partyT >= 0) {                     // celebration: three happy jumps
+    if (partyT >= 0) {                     // celebration: three happy jumps (the middle one is a move of his own, if he has any)
       var before = partyT; partyT += dt;
-      [0.4, 1.9, 3.4].forEach(function (at) { if (before < at && partyT >= at) jump(); });
+      [0.4, 1.9, 3.4].forEach(function (at, i) { if (before < at && partyT >= at && !(i === 1 && startMove()) && !MOVE.id) jump(); });
       if (partyT > 5) partyT = -1;
     }
     bedTick(dt, screen === 'done' || (screen === 'session' && !paused));
@@ -2528,6 +2658,8 @@
     locks.forEach(function (o) { o.m.material = ch.hairMat; o.m.position.set(o.x, ch.hairY(o.x, HROWS[o.row]), HROWS[o.row]); });
     bubbles.forEach(function (o) { o.m.position.set(o.x, o.y, ch.faceZ(o.x, o.y) + o.r * 0.45); });
     messUpHair(); washReset(); hairShow = ch.bald ? 0 : 1;
+    stopMove(); for (var k in rub) if (k !== 'zoom') rub[k] = 0;
+    MOVE.n = 0; MOVE.clock = 1.1; if (ch.nature) yawnClock = Math.max(yawnClock, 7);   // he shows what he can do as soon as he is on
   }
   $('cast').addEventListener('click', function (e) {
     var b = e.target.closest('[data-who]'); if (!b || swapT >= 0) return;
@@ -2535,11 +2667,14 @@
     audioInit(); hush(); jumpT = -1; yawnT = -1; yawnClock = 3;
     swapTo = id; swapT = 0; store('homie-who', id); zfx('whee'); paint();
   });
-  // tap Zubby (a tap, not a drag) and he jumps
-  var tapAt = null;
+  // tap him (a tap, not a drag) and he jumps - or, two taps out of three, does one of his own moves
+  var tapAt = null, tapN = 0;
   canvas.addEventListener('pointerdown', function (e) { tapAt = { x: e.clientX, y: e.clientY, t: Date.now() }; });
   canvas.addEventListener('pointerup', function (e) {
-    if (tapAt && Date.now() - tapAt.t < 300 && Math.abs(e.clientX - tapAt.x) + Math.abs(e.clientY - tapAt.y) < 12 && screen !== 'session' && swapT < 0) { if (jumpT < 0) { audioInit(); zfx(['whee', 'boing', 'giggle', 'lala'][Math.floor(Math.random() * 4)]); } jump(); }
+    if (tapAt && Date.now() - tapAt.t < 300 && Math.abs(e.clientX - tapAt.x) + Math.abs(e.clientY - tapAt.y) < 12 && screen !== 'session' && swapT < 0 && !MOVE.id) {
+      audioInit();
+      if (!(who.nature && jumpT < 0 && tapN++ % 3 < 2 && startMove())) { if (jumpT < 0) zfx(['whee', 'boing', 'giggle', 'lala'][Math.floor(Math.random() * 4)]); jump(); }
+    }
     tapAt = null;
   });
   try { if (window.speechSynthesis) window.speechSynthesis.getVoices(); } catch (e) {}   // warm up the voice list
