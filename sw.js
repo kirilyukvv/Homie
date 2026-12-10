@@ -1,5 +1,5 @@
 // Homie service worker: makes the app open without a connection after the first visit.
-var CACHE = 'homie-v2';
+var CACHE = 'homie-v3';
 var CORE = ['./', 'index.html', 'vendor/three.min.js', 'manifest.webmanifest', 'icons/icon-64.png',
             'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 var FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];

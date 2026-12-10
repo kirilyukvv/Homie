@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Homie</title>
-<meta name="description" content="Morning routine with Zubby: brush teeth, make the bed, get dressed, wash face and comb hair along with a friendly 3D monster.">
+<meta name="description" content="Morning routine with Zubby or Zelly: brush teeth, make the bed, get dressed, wash face and comb hair along with a friendly 3D monster.">
 <meta name="theme-color" content="#e8e6fb">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-64.png" type="image/png">
@@ -66,7 +66,11 @@
   .go.fourth:active { box-shadow: 0 1px 0 #3f8fe0; }
   .go.fifth { background: #b99bff; color: #1d0b4d; box-shadow: 0 5px 0 #8f6be6; grid-column: 1 / -1; }
   .go.fifth:active { box-shadow: 0 1px 0 #8f6be6; }
-  #home { gap: 10px; }
+  #home { gap: 10px; position: relative; }
+  /* who is on stage: two round faces perched on the top edge of the home card */
+  #cast { position: absolute; right: 2px; bottom: calc(100% + 12px); padding: 5px; gap: 4px; }
+  #cast button { width: 50px; height: 50px; min-width: 0; padding: 4px; display: grid; place-items: center; }
+  #cast svg { width: 42px; height: 42px; display: block; border-radius: 50%; overflow: hidden; }
   #home p { display: none; }   /* five jobs: the buttons say it all, and Zubby needs the room */
   #jobs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px 10px; padding-bottom: 5px; }
   #jobs .go { grid-column: span 2; font-size: 40px; line-height: 1; padding: 8px; min-height: 76px; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
@@ -142,6 +146,23 @@
   </div>
 
   <section class="card" id="home">
+    <div class="seg" id="cast" role="group" data-label="pick">
+      <button data-who="zubby" aria-pressed="true">
+        <svg viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" fill="#e8e6fb"/>
+          <circle cx="12" cy="14" r="8.5" fill="#17d2c6"/><circle cx="32" cy="14" r="8.5" fill="#17d2c6"/><ellipse cx="22" cy="33" rx="16" ry="15" fill="#17d2c6"/>
+          <circle cx="12" cy="13.5" r="6" fill="#f5eecf"/><circle cx="32" cy="13.5" r="6" fill="#f5eecf"/><circle cx="13.5" cy="14.5" r="2.6" fill="#0b0b0d"/><circle cx="30.5" cy="12.5" r="2.6" fill="#0b0b0d"/>
+          <rect x="11.5" y="25" width="21" height="12" rx="5.5" fill="#04302f"/><rect x="15" y="25" width="4.4" height="4.6" rx="1.4" fill="#f5eecf"/><rect x="20" y="25" width="4.8" height="5.4" rx="1.4" fill="#f5eecf"/><rect x="25.4" y="25" width="4.4" height="4.6" rx="1.4" fill="#f5eecf"/>
+          <circle cx="36" cy="31" r="2.6" fill="#f8a52a"/><circle cx="8.500" cy="36" r="2.2" fill="#f8a52a"/></svg>
+      </button>
+      <button data-who="zelly" aria-pressed="false">
+        <svg viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" fill="#e8e6fb"/>
+          <path d="M22 4c7 0 10 6 11.500 13 1.500 7 8.500 12 8.500 27H2c0-15 7-20 8.500-27C12 10 15 4 22 4z" fill="#4cc52f"/>
+          <circle cx="16.500" cy="16" r="4.6" fill="#ffd21f"/><circle cx="27.500" cy="16" r="4.6" fill="#ffd21f"/><circle cx="17.300" cy="16.800" r="1.700" fill="#0b0b0d"/><circle cx="26.700" cy="16.800" r="1.700" fill="#0b0b0d"/>
+          <path d="M10.500 9.500l11.500 5.300 11.500-5.300v3.200L22 17.500 10.500 12.700z" fill="#4cc52f"/>
+          <rect x="10.500" y="24" width="23" height="12.500" rx="5.500" fill="#0b3312"/><rect x="14.500" y="24" width="4.400" height="4.400" rx="1.400" fill="#f5eecf"/><rect x="19.800" y="24" width="4.400" height="5" rx="1.400" fill="#f5eecf"/><rect x="25.100" y="24" width="4.400" height="4.400" rx="1.400" fill="#f5eecf"/>
+          <path d="M6 30.500c1.300 1.800 2 3 2 4.200a2 2 0 0 1-4 0c0-1.200.7-2.400 2-4.200zM37.500 33c1.100 1.500 1.700 2.500 1.700 3.500a1.700 1.700 0 0 1-3.400 0c0-1 .6-2 1.700-3.500z" fill="#1f8f55"/></svg>
+      </button>
+    </div>
     <h1 data-t="title">Morning with Zubby</h1>
     <p data-t="lead">Pick a job and copy Zubby.</p>
     <div id="jobs">
@@ -272,6 +293,7 @@
 
   // ---------- Materials ----------
   var TEAL = '#17d2c6', ORANGE = '#f8a52a', PINK = '#f2588c', CREAM = '#f5eecf';
+  var ZEL_DIP = -1.2;     // Zelly's feet are a darker green below this height
   function vinyl(hex, extra) {
     var m = new THREE.MeshPhysicalMaterial({
       color: col(hex), roughness: 0.2, metalness: 0,
@@ -391,6 +413,49 @@
       .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb *= mix(1.0, 0.28, dentF);\n#include <tonemapping_fragment>');
   };
 
+  // Zelly's skin: slime green with a dark mouth, and feet "dipped" in a deeper green along a wobbly line
+  var SLIME = '#4fb234', MOSS = '#1c8a4a', YOLK = '#ffd21f';
+  var slime = vinyl(SLIME, MATTE), moss = vinyl(MOSS, MATTE), yolk = vinyl(YOLK, { roughness: 0.3 });
+  var slimeMat = vinyl(SLIME, MATTE);
+  slimeMat.onBeforeCompile = function (sh) {
+    sh.uniforms.uLeg = walkU.uLeg;
+    sh.uniforms.uArm = walkU.uArm;
+    sh.uniforms.uMouth = walkU.uMouth;
+    sh.uniforms.uDipCol = { value: col(MOSS) };
+    sh.uniforms.uDarkCol = { value: col('#0b3312') };
+    sh.uniforms.uInv = { value: new THREE.Vector3(1 / BODY.sx, 1 / BODY.sy, 1 / BODY.sz) };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vOP;\nuniform float uMouth;\n' + RIG_DECL)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + RIG_SETUP + '\n' + RIG_NORMAL)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;\n' + RIG_POS + '\n' + MOUTH_POS);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uDipCol;\nuniform vec3 uDarkCol;\nuniform vec3 uInv;\nvarying vec3 vOP;\nfloat dentF;')
+      .replace('#include <color_fragment>', [
+        '#include <color_fragment>',
+        'float tp = 1.0 - 0.13 * vOP.y * uInv.y;',
+        'dentF = smoothstep(0.045, 0.16, 1.0 - length(vec3(vOP.x / tp, vOP.y, vOP.z / tp) * uInv)) * smoothstep(-0.7, -0.5, vOP.y);',
+        'float dip = ' + ZEL_DIP.toFixed(2) + ' + 0.035 * sin(vOP.x * 17.0 + vOP.z * 9.0) + 0.025 * sin(vOP.z * 23.0 - vOP.x * 6.0);',
+        'diffuseColor.rgb = mix(diffuseColor.rgb, uDipCol, 1.0 - smoothstep(dip - 0.006, dip + 0.006, vOP.y));',
+        'diffuseColor.rgb = mix(diffuseColor.rgb, uDarkCol, dentF);'
+      ].join('\n'))
+      .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb *= mix(1.0, 0.28, dentF);\n#include <tonemapping_fragment>');
+  };
+  // his arms are separate pieces: the same green, with the paws dipped too (local y runs down the arm)
+  var slimeArm = vinyl(SLIME, MATTE);
+  slimeArm.onBeforeCompile = function (sh) {
+    sh.uniforms.uDipCol = { value: col(MOSS) };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vOP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uDipCol;\nvarying vec3 vOP;')
+      .replace('#include <color_fragment>', [
+        '#include <color_fragment>',
+        'float dip = -0.42 + 0.03 * sin(vOP.x * 19.0 + vOP.z * 11.0) + 0.02 * sin(vOP.z * 27.0 - vOP.x * 5.0);',
+        'diffuseColor.rgb = mix(diffuseColor.rgb, uDipCol, 1.0 - smoothstep(dip - 0.006, dip + 0.006, vOP.y));'
+      ].join('\n'));
+  };
+
   // ---------- Character ----------
   var monster = new THREE.Group();
   var FOOT_Y = -1.62;
@@ -427,7 +492,7 @@
     var h = Math.min(1, Math.max(0, (pax * bax + pay * bay + paz * baz) / (bax * bax + bay * bay + baz * baz)));
     return sph(pax - bax * h, pay - bay * h, paz - baz * h, r);
   }
-  var arms = [], armMesh = [];   // [left, right] shoulder pivots, and the meshes inside them
+  var arms = [], armMesh = [];   // [left, right] shoulder pivots, and the meshes inside them (of whoever is on stage)
   var EYE = { x: 0.66, y: 1.33, z: 0.02, r: 0.43 };
   var ARM_C = Math.cos(0.4), ARM_S = Math.sin(0.4);
   function bodyOnly(x, y, z) {
@@ -454,9 +519,9 @@
   }
   // arm: a droplet paddle with three finger nubs. It is its own rigid piece (shoulder ball
   // buried in the body), so swinging it never stretches a web of skin between arm and body.
-  var SHOULDER = { x: 0.97, y: 0.24, z: 0.04 };
+  var ZUB_SH = { x: 0.97, y: 0.24, z: 0.04 }, SHOULDER = ZUB_SH;   // SHOULDER: the shoulder of whoever is on stage
   function armSdf(x, y, z) {
-    var dx = x - SHOULDER.x, dy = y - SHOULDER.y, dz = z - SHOULDER.z;
+    var dx = x - ZUB_SH.x, dy = y - ZUB_SH.y, dz = z - ZUB_SH.z;
     var ax = ARM_C * dx + ARM_S * dy, ay = -ARM_S * dx + ARM_C * dy;
     var at = Math.min(1, Math.max(0, -ay / 0.56)), fx = ax / 0.8;
     var arm = sph(fx, ay + 0.56 * at, dz, 0.13 + 0.085 * at);
@@ -472,6 +537,106 @@
     return Math.sqrt(mx * mx + my * my + mz * mz) + Math.min(Math.max(qx, qy, qz), 0) - R;
   }
   function sdf(x, y, z) { return -smin(-core(x, y, z), mouth(x, y, z), 0.10); }
+
+  // ---------- Zelly: a green slime monster ----------
+  // He keeps Zubby's egg around the mouth, so the teeth, the tongue and the toothbrush fit him unchanged.
+  // Below it hangs a heavier belly, above it rises a tall dome of a head with two hooded eyes set into
+  // its front; his arms are thick with three-clawed paws, his feet are big, and slime runs down him in drips.
+  var ZEL_SH = { x: 1.0, y: 0.08, z: 0.04 }, ZEL_TILT = 0.8, ZEL_C = Math.cos(ZEL_TILT), ZEL_S = Math.sin(ZEL_TILT);
+  var ZEL_EYE = { x: 0.27, y: 1.02, z: 0.47, r: 0.235 };
+  var ZEL_DRIPS = [], ZEL_LIPS = [], ZEL_ARM_DRIPS = [];
+  // a drip is a teardrop: fat end at B (radius r), thinning towards E (to 1 - k of that)
+  function tearAt(B, E, r, k) {
+    var ux = E[0] - B[0], uy = E[1] - B[1], uz = E[2] - B[2];
+    var far = Math.sqrt(ux * ux + uy * uy + uz * uz) + r + 0.26;      // further from B than this, the drip changes nothing
+    return { bx: B[0], by: B[1], bz: B[2], ux: ux, uy: uy, uz: uz, inv: 1 / (ux * ux + uy * uy + uz * uz), r: r, k: k, far: far * far };
+  }
+  function drip(d, x, y, z, list) {       // run a list of drips into a surface (they only matter close to it)
+    if (d > 0.2 || d < -0.2) return d;
+    for (var i = 0; i < list.length; i++) {
+      var o = list[i], px = x - o.bx, py = y - o.by, pz = z - o.bz;
+      if (px * px + py * py + pz * pz > o.far) continue;
+      var h = Math.min(1, Math.max(0, (px * o.ux + py * o.uy + pz * o.uz) * o.inv));
+      px -= o.ux * h; py -= o.uy * h; pz -= o.uz * h;
+      d = smin(d, Math.sqrt(px * px + py * py + pz * pz) - o.r * (1 - o.k * h), 0.05);
+    }
+    return d;
+  }
+  function zelTrunk(x, y, z) {            // x >= 0
+    var d = -smin(-bodyOnly(x, y, z), y + 0.9, 0.3);                    // Zubby's egg with its underside cut away, so the legs show
+    d = smin(d, ell(x, y + 0.36, z, 1.05, 0.66, 0.92), 0.2);            // belly
+    d = smin(d, ell(x, y - 0.80, z - 0.02, 0.66, 0.92, 0.66), 0.25);    // head
+    return d;
+  }
+  function zelCore0(x, y, z) {            // the smooth shape: no drips, no mouth
+    x = Math.abs(x);
+    var d = zelTrunk(x, y, z);
+    d = smin(d, sph(x - ZEL_EYE.x, y - ZEL_EYE.y, z - ZEL_EYE.z + 0.105, ZEL_EYE.r + 0.055), 0.1);   // eye hoods
+    // leg: the same stump as Zubby's, standing on a big rounded foot that reaches forward
+    var lx = x - 0.48, lz = z - 0.02;
+    var qx = Math.sqrt(lx * lx + lz * lz * 0.9) - 0.36 + 0.07, qy = Math.abs(y + 1.25) - 0.37 + 0.07;
+    var mx = Math.max(qx, 0), my = Math.max(qy, 0);
+    var leg = Math.min(Math.max(qx, qy), 0) + Math.sqrt(mx * mx + my * my) - 0.07;
+    var fx = (x - 0.51) / 0.43, fz = (z - 0.16) / 0.55;
+    qx = (Math.sqrt(fx * fx + fz * fz) - 1) * 0.43 + 0.1; qy = Math.abs(y + 1.45) - 0.17 + 0.1;
+    mx = Math.max(qx, 0); my = Math.max(qy, 0);
+    var foot = Math.min(Math.max(qx, qy), 0) + Math.sqrt(mx * mx + my * my) - 0.1;
+    foot = smin(foot, sph(x - 0.29, y + 1.49, z - 0.60, 0.125), 0.05);
+    foot = smin(foot, sph(x - 0.51, y + 1.49, z - 0.68, 0.125), 0.05);
+    foot = smin(foot, sph(x - 0.73, y + 1.49, z - 0.60, 0.125), 0.05);
+    return smin(d, smin(leg, foot, 0.1), 0.14);
+  }
+  function zelBody(x, y, z) { return drip(zelTrunk(Math.abs(x), y, z), x, y, z, ZEL_DRIPS); }
+  function zelCore(x, y, z) { return drip(zelCore0(x, y, z), x, y, z, ZEL_DRIPS); }
+  function zelSdf0(x, y, z) { return -smin(-zelCore0(x, y, z), mouth(x, y, z), 0.10); }
+  function zelSdf(x, y, z) { return drip(drip(zelSdf0(x, y, z), x, y, z, ZEL_DRIPS), x, y, z, ZEL_LIPS); }
+  function zelArm(x, y, z) {
+    var dx = x - ZEL_SH.x, dy = y - ZEL_SH.y, dz = z - ZEL_SH.z;
+    var ax = ZEL_C * dx + ZEL_S * dy, ay = -ZEL_S * dx + ZEL_C * dy;
+    var at = Math.min(1, Math.max(0, -ay / 0.46));
+    var arm = sph(ax, ay + 0.46 * at, dz, 0.235 - 0.04 * at);             // a thick tube from shoulder to wrist
+    arm = smin(arm, ell(ax, ay + 0.55, dz, 0.225, 0.17, 0.2), 0.06);      // paw
+    for (var c = -1; c <= 1; c++) {                                       // three blunt claws, fanned out
+      var px = ax - c * 0.125, py = ay + 0.62, vx = c * 0.07, vy = -0.15;
+      var h = Math.min(1, Math.max(0, (px * vx + py * vy) / (vx * vx + vy * vy)));
+      px -= vx * h; py -= vy * h;
+      arm = smin(arm, Math.sqrt(px * px + py * py + dz * dz) - (0.09 - 0.045 * h), 0.03);
+    }
+    return drip(arm, ax, ay, dz, ZEL_ARM_DRIPS);
+  }
+  function zelPrepare() {                 // place the drips (once): each is dropped onto the skin and runs down it
+    if (ZEL_DRIPS.length) return;
+    var e = 0.01;
+    [ // angle round him in degrees (0 = front, 90 = his left), height, size, length
+      [-12, 1.42, 0.07, 0.22], [24, 1.50, 0.06, 0.18], [58, 0.52, 0.08, 0.28], [-63, 0.36, 0.085, 0.3], [72, -0.02, 0.07, 0.24],
+      [-25, -0.42, 0.095, 0.34], [14, -0.58, 0.075, 0.26], [40, -0.30, 0.08, 0.28], [-52, -0.66, 0.075, 0.26], [62, -0.7, 0.07, 0.24],
+      [-8, -0.74, 0.065, 0.22], [-78, -0.1, 0.07, 0.24], [96, 0.78, 0.08, 0.28], [102, -0.5, 0.085, 0.3], [-92, 0.92, 0.075, 0.26],
+      [-100, -0.34, 0.08, 0.28], [-88, -0.74, 0.075, 0.24], [92, -0.76, 0.07, 0.24], [112, 1.26, 0.065, 0.22], [-116, 1.32, 0.065, 0.22],
+      [180, 1.2, 0.08, 0.28], [160, 0.6, 0.085, 0.3], [-155, 0.76, 0.075, 0.26], [175, 0.1, 0.08, 0.28], [140, -0.3, 0.085, 0.3],
+      [-140, -0.1, 0.08, 0.28], [-170, -0.56, 0.085, 0.3], [162, -0.72, 0.075, 0.26], [-125, -0.7, 0.07, 0.24], [128, 0.3, 0.075, 0.26]
+    ].forEach(function (s) {
+      var a = s[0] * Math.PI / 180, dx = Math.sin(a), dz = Math.cos(a), R = 2.4, d, i;
+      for (i = 0; i < 90; i++) { d = zelTrunk(Math.abs(dx * R), s[1], dz * R); if (d < 0.002) break; R -= d * 0.8; }
+      var x = dx * R, y = s[1], z = dz * R, r = s[2], L = s[3];
+      var nx = zelTrunk(Math.abs(x + e), y, z) - zelTrunk(Math.abs(x - e), y, z), ny = zelTrunk(Math.abs(x), y + e, z) - zelTrunk(Math.abs(x), y - e, z), nz = zelTrunk(Math.abs(x), y, z + e) - zelTrunk(Math.abs(x), y, z - e);
+      var l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l;
+      var tx = -ny * nx, ty = 1 - ny * ny, tz = -ny * nz, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);   // straight up the slope
+      if (tl < 0.25) return;
+      var ex = x + tx / tl * L, ey = y + ty / tl * L, ez = z + tz / tl * L, sink = zelTrunk(Math.abs(ex), ey, ez) + r * 0.3;   // the tail ends just under the skin
+      ZEL_DRIPS.push(tearAt([x - nx * r * 0.2, y - ny * r * 0.2, z - nz * r * 0.2], [ex - nx * sink, ey - ny * sink, ez - nz * sink], r, 0.7));
+    });
+    function skinZ(x, y) { var z = 1.8, d; for (var i = 0; i < 90; i++) { d = zelCore0(x, y, z); if (d < 0.002) break; z -= d * 0.8; } return z; }
+    // slime hanging off the upper lip, and three points standing up on the lower one
+    [[-0.45, 0.615, 0.07], [-0.23, 0.655, 0.085], [0.0, 0.645, 0.09], [0.21, 0.66, 0.08], [0.44, 0.62, 0.07]].forEach(function (s) {
+      ZEL_LIPS.push(tearAt([s[0], s[1], skinZ(s[0], s[1]) - 0.04], [s[0], s[1] + 0.3, skinZ(s[0], s[1] + 0.3) - 0.07], s[2], 0.7));
+    });
+    [[-0.31, 0.125], [0.0, 0.135], [0.31, 0.125]].forEach(function (s) {
+      ZEL_LIPS.push(tearAt([s[0], -0.13, skinZ(s[0], -0.13) - 0.09], [s[0], 0.06, skinZ(s[0], -0.07) - 0.05], s[1], 0.72));
+    });
+    // and a few on each arm, in the arm's own frame (across, along, front-to-back)
+    ZEL_ARM_DRIPS.push(tearAt([0.04, -0.30, 0.185], [0.0, -0.08, 0.2], 0.07, 0.7), tearAt([0.185, -0.22, 0.03], [0.2, -0.02, 0.0], 0.065, 0.7),
+                       tearAt([-0.03, -0.36, -0.18], [0.0, -0.14, -0.195], 0.065, 0.7));
+  }
 
   // Surface nets: turn a distance field into a smooth mesh
   function buildSurface(f, x0, y0, z0, x1, y1, z1, h) {
@@ -539,38 +704,105 @@
     return g;
   }
 
-  (function () {
-    var g = buildSurface(sdf, -1.5, -1.76, -1.2, 1.5, 1.96, 1.3, 0.02);
-    var p = g.attributes.position.array, vc = p.length / 3, bod = new Float32Array(vc);
-    for (var i = 0; i < vc; i++)
-      bod[i] = 1 - smooth(0.015, 0.05, Math.abs(bodyOnly(Math.abs(p[i * 3]), p[i * 3 + 1], p[i * 3 + 2])));
-    g.setAttribute('aBody', new THREE.BufferAttribute(bod, 1));
+  // ---------- The cast ----------
+  // Two monsters share one skeleton: the same feet, hips, mouth, teeth and tongue, so every routine fits
+  // both. What differs is the skin (its distance field), the arms, the eyes, the colours and the voice.
+  //   body: the trunk alone (a leg swings by how far it stands clear of it)
+  //   core / sdf: the skin without / with the mouth cut out; core0 / sdf0: the same minus fine detail, for planning
+  var CAST = {
+    zubby: {
+      id: 'zubby', body: function (x, y, z) { return bodyOnly(Math.abs(x), y, z); }, core: core, core0: core, sdf: sdf, sdf0: sdf, arm: armSdf,
+      box: [-1.5, -1.76, -1.2, 1.5, 1.96, 1.3], armBox: [0.6, -0.8, -0.42, 1.62, 0.52, 0.5], legX: 0.95, spots: true,
+      shoulder: ZUB_SH, tilt: 0.4, armAt: [0.42, 0.56, 0.68, 0.80], armR: [0.16, 0.2, 0.19, 0.13], stretch: 1.95,
+      skinMat: bodyMat, armMat: skin, lidMat: skin, handMat: skin,
+      eye: { x: 0.68, y: 1.32, z: 0.15, r: 0.375, ball: cream, pupil: 0.135, gaze: [[0.26, -0.20], [-0.14, 0.30]], rest: 0, scowl: 0 },
+      hair: '#ff8f1f', combLen: 0.95, sleeve: [0.21, 0.255, 0.36, 0.85], brow: [0.42, 0.9, 0.7],
+      hairY: function (x, z) { var t = 0.87; return 1.18 * Math.sqrt(Math.max(0.05, 1 - (x / t) * (x / t) - (z / (0.88 * t)) * (z / (0.88 * t)))) - 0.04; },
+      combY: function (x) { return 1.1 * Math.sqrt(Math.max(0.3, 1 - x * x)) + 0.26; },
+      faceZ: function (x, y) { var t = 1 - 0.13 * (y / 1.18), q = 1 - (x / t) * (x / t) - (y / 1.18) * (y / 1.18); return 0.88 * t * Math.sqrt(Math.max(0.02, q)); },
+      voice: { pitch: 1.15, f: 300, k: 1.15 }
+    },
+    zelly: {
+      id: 'zelly', prepare: zelPrepare, body: zelBody, core: zelCore, core0: zelCore0, sdf: zelSdf, sdf0: zelSdf0, arm: zelArm,
+      box: [-1.26, -1.76, -1.14, 1.26, 1.94, 1.16], armBox: [0.62, -0.84, -0.36, 1.9, 0.5, 0.44], legX: 1.2,
+      shoulder: ZEL_SH, tilt: ZEL_TILT, armAt: [0.36, 0.5, 0.64, 0.78], armR: [0.2, 0.22, 0.23, 0.15], stretch: 2.3,
+      skinMat: slimeMat, armMat: slimeArm, lidMat: slime, handMat: moss,
+      eye: { x: ZEL_EYE.x, y: ZEL_EYE.y, z: ZEL_EYE.z, r: ZEL_EYE.r, ball: yolk, lid: 1.08, pupil: 0.075, gaze: [[0.04, 0.1], [0.04, -0.1]], rest: 0.34, scowl: 0.75 },
+      hair: MOSS, bald: true, combLen: 0.95, sleeve: [0.27, 0.255, 0.34, 1], brow: [0.34, 1.36, 0.64],
+      hairY: function (x, z) { return 0.80 + 0.92 * Math.sqrt(Math.max(0.05, 1 - (x * x + (z - 0.02) * (z - 0.02)) / 0.4356)) - 0.04; },
+      combY: function (x) { return 0.80 + 0.92 * Math.sqrt(Math.max(0.3, 1 - x * x / 0.4356)) + 0.22; },
+      faceZ: function (x, y) { var z = 1.8, d; for (var i = 0; i < 90; i++) { d = zelCore0(x, y, z); if (d < 0.002) break; z -= d * 0.8; } return z; },
+      voice: { pitch: 0.85, f: 215, k: 1.0 }
+    }
+  }, who = null;                         // who: the one on stage
+  var eyes = [];
+  function buildChar(ch) {                // make one of the cast (it takes a moment, so each is built when first wanted)
+    var root = ch.root = new THREE.Group(), b = ch.box, S = ch.shoulder, i;
+    monster.add(root);
+    if (ch.prepare) ch.prepare();
+    var g = buildSurface(ch.sdf, b[0], b[1], b[2], b[3], b[4], b[5], 0.02);
+    var p = g.attributes.position.array, vc = p.length / 3;
+    if (ch.spots) {
+      var bod = new Float32Array(vc);
+      for (i = 0; i < vc; i++) bod[i] = 1 - smooth(0.015, 0.05, Math.abs(ch.body(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])));
+      g.setAttribute('aBody', new THREE.BufferAttribute(bod, 1));
+    }
     // limb weights: 0 on the body skin, rising to 1 once the surface is clear of the body
     var wl = new Float32Array(vc), wa = new Float32Array(vc);
     for (i = 0; i < vc; i++) {
-      var x = Math.abs(p[i * 3]), y = p[i * 3 + 1], z = p[i * 3 + 2], bd = bodyOnly(x, y, z);
-      if (y < -0.8 && x < 0.95) wl[i] = smooth(0.01, 0.11, bd);
+      var x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2];
+      if (y < -0.8 && Math.abs(x) < ch.legX) wl[i] = smooth(0.01, 0.11, ch.body(x, y, z));
     }
     g.setAttribute('aLeg', new THREE.BufferAttribute(wl, 1));
     g.setAttribute('aArm', new THREE.BufferAttribute(wa, 1));
-    var skinMesh = add(new THREE.Mesh(g, bodyMat));
+    var skinMesh = add(new THREE.Mesh(g, ch.skinMat), root);
     skinMesh.customDepthMaterial = depthMat;
     skinMesh.frustumCulled = false;
 
     // arms: one mesh, mirrored for the left side, each pivoting at its shoulder
-    var ag = buildSurface(armSdf, 0.6, -0.8, -0.42, 1.62, 0.52, 0.5, 0.0175);
-    ag.translate(-SHOULDER.x, -SHOULDER.y, -SHOULDER.z);
-    ag.rotateZ(-0.4);                      // lay the arm straight down its own axis so it can stretch along it
+    var ab = ch.armBox, ag = buildSurface(ch.arm, ab[0], ab[1], ab[2], ab[3], ab[4], ab[5], 0.0175);
+    ag.translate(-S.x, -S.y, -S.z);
+    ag.rotateZ(-ch.tilt);                  // lay the arm straight down its own axis so it can stretch along it
+    ch.arms = []; ch.armMesh = [];
     [-1, 1].forEach(function (sd) {
       var pivot = new THREE.Group(), tilt = new THREE.Group();   // pivot: shoulder joint; tilt: the resting outward lean
-      pivot.position.set(sd * SHOULDER.x, SHOULDER.y, SHOULDER.z);
+      pivot.position.set(sd * S.x, S.y, S.z);
       pivot.scale.x = sd;
-      tilt.rotation.z = 0.4;
-      armMesh.push(add(new THREE.Mesh(ag, skin), tilt));
-      pivot.add(tilt); monster.add(pivot);
-      arms.push(pivot);
+      tilt.rotation.z = ch.tilt;
+      ch.armMesh.push(add(new THREE.Mesh(ag, ch.armMat), tilt));
+      pivot.add(tilt); root.add(pivot);
+      ch.arms.push(pivot);
     });
-  })();
+
+    // eyeballs and pupils (the stalks or hoods around them are part of the skin)
+    var E = ch.eye, lidR = E.r * (E.lid || 1.045);
+    ch.eyes = [];
+    [-1, 1].forEach(function (sd, n) {
+      var pivot = new THREE.Group();
+      pivot.position.set(sd * E.x, E.y, E.z);
+      root.add(pivot);
+      // eyelid: a half-shell of skin around the eyeball; tucked back inside the hood when open,
+      // it rolls forward and down over the eye to blink
+      var lid = add(new THREE.Mesh(new THREE.SphereGeometry(lidR, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2), ch.lidMat), root);
+      lid.position.copy(pivot.position);
+      lid.rotation.order = 'ZYX';        // roll the lid down first, then tilt it like an angry brow
+      lid.rotation.x = -Math.PI / 2;
+      add(new THREE.Mesh(new THREE.SphereGeometry(E.r, 64, 48), E.ball), pivot);
+      var pupil = add(new THREE.Mesh(new THREE.SphereGeometry(E.pupil, 32, 24), black), pivot);
+      // a flat disc hugging the eyeball: it must stay under the eyelid shell
+      pupil.position.set(0, 0, lidR - 0.01 - 0.52 * E.pupil);
+      pupil.scale.set(1.185, 1.185, 0.52);
+      var base = { x: E.gaze[n][0], y: E.gaze[n][1] };   // the resting gaze (Zubby's is a little wonky)
+      pivot.rotation.set(base.x, base.y, 0);
+      ch.eyes.push({ pivot: pivot, base: base, lid: lid, s: sd, rest: E.rest, scowl: E.scowl });   // rest: how far the lids hang when open; scowl: their slant
+    });
+
+    // the toothbrushing moves are planned for this body
+    ch.modes = BRUSH_BASE.map(function (m) { var c = {}; for (var k in m) c[k] = m[k]; return c; });
+    planBrush(ch.modes);
+    ch.hairMat = vinyl(ch.hair, { roughness: 0.45, clearcoat: 0.3 });
+    ch.built = true;
+  }
 
   // Teeth: chunky rounded pegs hanging from just behind the upper lip
   var teeth = [];
@@ -660,36 +892,11 @@
     monster.add(tongueRoot);
   })();
 
-  // Eyeballs and pupils (the stalks and hoods are part of the skin)
-  var eyes = [];
-  [-1, 1].forEach(function (s) {
-    var cx = s * 0.66, cy = 1.33, cz = 0.02;
-    var pivot = new THREE.Group();
-    pivot.position.set(cx + s * 0.02, cy - 0.01, cz + 0.13);
-    monster.add(pivot);
-    // eyelid: a teal half-shell around the eyeball; tucked back inside the hood when open,
-    // it rolls forward and down over the eye to blink
-    var lid = add(new THREE.Mesh(new THREE.SphereGeometry(0.392, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2), skin));
-    lid.position.copy(pivot.position);
-    lid.rotation.order = 'ZYX';        // roll the lid down first, then tilt it like an angry brow
-    lid.rotation.x = -Math.PI / 2;
-    add(new THREE.Mesh(new THREE.SphereGeometry(0.375, 64, 48), cream), pivot);
-    var pupil = add(new THREE.Mesh(new THREE.SphereGeometry(0.135, 32, 24), black), pivot);
-    // a flat disc hugging the eyeball: it must stay under the eyelid shell (radius 0.392), so its
-    // furthest point from the eye centre is 0.312 + 0.070 = 0.382
-    pupil.position.set(0, 0, 0.312);
-    pupil.scale.set(1.185, 1.185, 0.52);
-    // slightly wonky resting gaze, like the reference
-    var base = s < 0 ? { x: 0.26, y: -0.20 } : { x: -0.14, y: 0.30 };
-    pivot.rotation.set(base.x, base.y, 0);
-    eyes.push({ pivot: pivot, base: base, lid: lid, s: s });
-  });
-
   // ---------- Toothbrush ----------
   // A yellow brush gripped in the right fist. The fist is fixed on the handle; each frame the arm
   // and brush are solved together so the bristles follow the teeth and the hand stays on the grip.
   var BRUSH_SIZE = 2.6;   // scaled about the brush head, so the head stays on the teeth and the handle grows outwards
-  var brush = new THREE.Group(), fist = new THREE.Group();
+  var brush = new THREE.Group(), fist = new THREE.Group(), fingers = [];
   function softBox(sx, sy, sz, e) {        // rectangular block with softly rounded edges
     var g = new THREE.SphereGeometry(1, 36, 24), p = g.attributes.position, n = g.attributes.normal;
     function sp(v, k) { return (v < 0 ? -1 : 1) * Math.pow(Math.abs(v), k); }
@@ -718,12 +925,13 @@
       tf.rotation.x = Math.PI / 2;
       tf.position.set(0.0 + a * 0.03, (b - 1) * 0.028, -0.045);
     }
-    // the fist: three teal fingers curled round the handle (slid to each routine's grip point)
+    // the fist: three fingers curled round the handle (slid to each routine's grip point)
     var finger = new THREE.TorusGeometry(0.052, 0.027, 14, 28);
     for (var f = -1; f <= 1; f++) {
       var fm = add(new THREE.Mesh(finger, skin), fist);
       fm.rotation.y = Math.PI / 2;
       fm.position.x = f * 0.045;
+      fingers.push(fm);
     }
     brush.add(fist);
     monster.add(brush);
@@ -734,13 +942,14 @@
   // the arc z -= zk*x^2; tongue: top to bottom).
   //   n: +1 brush in front of the surface, -1 behind it (bristles always face it)
   //   open: how far the mouth is held open; sweep: seconds per pass
-  var BRUSH_MODES = [
+  var BRUSH_BASE = [
     { q0: [-0.38, 0.44, 0.57], q1: [0.37, 0.44, 0.57], zk: 0.78, n:  1, open: -0.10, sweep: 3.4 },   // top, front
     { q0: [-0.34, 0.54, 0.39], q1: [0.33, 0.54, 0.39], zk: 0.73, n: -1, open: -0.26, sweep: 3.4 },   // top, back
     { q0: [-0.50, 0.10, 0.79], q1: [0.50, 0.10, 0.79], zk: 0.90, n:  1, open: -0.10, sweep: 3.4 },   // bottom, front
     { q0: [-0.46, 0.02, 0.65], q1: [0.46, 0.02, 0.65], zk: 0.75, n: -1, open: -0.26, sweep: 3.4 },   // bottom, back
     { q0: [-0.05, 0.02, 1.19], q1: [-0.10, -0.36, 1.17], zk: 0, n: 1, open: 0, sweep: 1.25, tongue: true }   // tongue
   ];
+  var BRUSH_MODES = BRUSH_BASE;  // the routines as planned for whoever is on stage
   var ARM_REACH = 0.80;          // shoulder -> fingertips at rest; the arm may stretch (cartoon-style) to reach further
   function brushTarget(m, p) {
     var x = m.q0[0] + (m.q1[0] - m.q0[0]) * p, y = m.q0[1] + (m.q1[1] - m.q0[1]) * p, z = m.q0[2] + (m.q1[2] - m.q0[2]) * p;
@@ -779,15 +988,15 @@
   function brushClearance(m, bp, L, R) {
     if (!bp.ok) return -1;
     var c = 9, i, s, x, y, z, hr = 0.04 * BRUSH_SIZE;
-    var AS = [0.42, 0.56, 0.68, 0.80], AR = [0.16, 0.2, 0.19, 0.13];       // points along the arm and its radius there
+    var AS = who.armAt, AR = who.armR;                                     // points along the arm and its radius there
     for (i = 0; i < 4; i++) {
       s = AS[i] / 0.8;                                                      // same fractions along a stretched arm
       x = SHOULDER.x + (bp.H[0] - SHOULDER.x) * s; y = SHOULDER.y + (bp.H[1] - SHOULDER.y) * s; z = SHOULDER.z + (bp.H[2] - SHOULDER.z) * s;
-      c = Math.min(c, core(x, y, z) - AR[i]);
+      c = Math.min(c, who.core0(x, y, z) - AR[i]);
     }
     for (s = 0.2 * BRUSH_SIZE; s <= L + 0.25; s += 0.05) {                  // the handle, past the fist a little
       x = bp.P[0] + bp.X[0] * s; y = bp.P[1] + bp.X[1] * s; z = bp.P[2] + bp.X[2] * s;
-      c = Math.min(c, sdf(x, (y - MOUTH_Y * m.open) / (1 - m.open), z) - hr);
+      c = Math.min(c, who.sdf0(x, (y - MOUTH_Y * m.open) / (1 - m.open), z) - hr);
       for (i = 0; i < TEETH_BOXES.length; i++) {
         var tb = TEETH_BOXES[i], ty = tb[1] - (tb[1] - MOUTH_Y) * m.open;
         c = Math.min(c, Math.max(Math.abs(x - tb[0]) - tb[3], Math.abs(y - ty) - tb[4], Math.abs(z - tb[2]) - tb[5]) - hr * 0.7);
@@ -795,12 +1004,12 @@
     }
     return c;
   }
-  // Plan each routine once: for every step of the sweep pick the hand position (angle on its circle)
-  // with the most clearance, keeping the angle changing smoothly along the sweep, and pick the grip
-  // length that works best overall.
-  (function () {
+  // Plan each routine once per body: for every step of the sweep pick the hand position (angle on its
+  // circle) with the most clearance, keeping the angle changing smoothly along the sweep, and pick the
+  // grip length that works best overall.
+  function planBrush(modes) {
     var NP = 16, NA = 36, GRIPS = [1.0, 1.3, 1.6, 1.9], REACHES = [0.8, 0.95, 1.1, 1.25];
-    BRUSH_MODES.forEach(function (m) {
+    modes.forEach(function (m) {
       var best = null;
       REACHES.forEach(function (R) { GRIPS.forEach(function (L) {
         var sc = [], i, a, b;
@@ -836,14 +1045,14 @@
       }); });
       m.L = best.L; m.R = best.R; m.ang = best.ang; m.clear = best.worst;
     });
-  })();
+  }
   function brushAngle(m, p) {
     var f = Math.min(0.9999, Math.max(0, p)) * (m.ang.length - 1), i = Math.floor(f);
     return m.ang[i] + (m.ang[i + 1] - m.ang[i]) * (f - i);
   }
   var qBrush = new THREE.Quaternion(), brushM = new THREE.Matrix4();
   var bvX = new THREE.Vector3(), bvY = new THREE.Vector3(), bvZ = new THREE.Vector3(), bvA = new THREE.Vector3();
-  var ARM_AXIS = new THREE.Vector3(ARM_S, -ARM_C, 0);
+  var ARM_AXIS = new THREE.Vector3(ARM_S, -ARM_C, 0);   // the way the arm on stage hangs at rest
 
   // ---------- Germs ----------
   // Little green bacteria that scurry about on the teeth and tongue. The brush scrubs them off:
@@ -1032,6 +1241,7 @@
   var eyeShut = 0;                                // an outside routine can hold his eyes closed (soap!)   // a: forward swing in radians (pi/2 = straight ahead), s: stretch
   var gagT = -1, gagType = 0, gagClock = 4;
   var yawnT = -1, yawnClock = 1.2, yawn = 0;      // sleepy yawns while he waits on the home screen
+  var swapT = -1, swapTo = null;                  // changing who is on stage: time into the swap, and who is coming
   var sndStep = true, sndPant = false, sndScrub = 0, sndReturn = false, sndTongue = false, sndLanded = true;
   function setBrushing(on, mode) {
     if (on && brushing && mode !== brushMode) brushB = Math.min(brushB, 0.35);   // switching rows: dip the arm, then come back up
@@ -1275,7 +1485,7 @@
         if (aimAt) {                         // reach the hand to a point in body space, stretching or shrinking the arm to fit
           var sd = ai ? 1 : -1;              // the left arm's pivot is mirrored, so flip x into its own space
           bvA.set((aimAt[0] - sd * SHOULDER.x) * sd, aimAt[1] - SHOULDER.y, aimAt[2] - SHOULDER.z);
-          armStretch = Math.min(1.95, Math.max(0.7, bvA.length() / 0.72));
+          armStretch = Math.min(who.stretch, Math.max(0.7, bvA.length() / 0.72));
           qBrush.setFromUnitVectors(ARM_AXIS, bvA.normalize());
           arms[ai].quaternion.slerp(qBrush, armPose.on);
         } else arms[ai].rotation.set(arms[ai].rotation.x * (1 - armPose.on) - armPose.a[ai] * armPose.on, 0, 0);
@@ -1316,8 +1526,17 @@
     var br = Math.sin(t * 1.8);
     var pantB = runF * 0.6 * Math.sin(t * 2 * Math.PI * 1.7 + 0.6);
     var sy = (1 + br * 0.012 * (1 - runF) - pantB * 0.006) * (1 - sqS) * (1 + 0.035 * yawn), sxz = (1 - br * 0.006 * (1 - runF) + pantB * 0.014) * (1 + sqS * 0.6);
-    monster.scale.set(sxz, sy, sxz);
-    monster.position.y = -FOOT_Y * sy + bob + jy;
+    // changing places: the one on stage shrinks away with a pop and the other springs up in his spot
+    var swapS = 1;
+    if (swapT >= 0) {
+      swapT += dt;
+      if (swapTo && swapT >= 0.18) { cast(swapTo); swapTo = null; paint(); zfx('pop'); zfx('select'); }
+      var su = (swapT - 0.18) / 0.5;
+      swapS = swapTo ? Math.max(0.02, 1 - smooth(0, 0.18, swapT)) : Math.max(0.02, 1 - Math.exp(-7 * su) * Math.cos(11 * su));
+      if (su >= 1) swapT = -1;
+    }
+    monster.scale.set(sxz * swapS, sy * swapS, sxz * swapS);
+    monster.position.y = -FOOT_Y * sy * swapS + bob + jy;
     // tongue in / out: a springy slurp back to its root inside the mouth
     // running: tongue goes in, the mouth half closes and he pants - a soft open/close with a small chest pump
     var pant = Math.sin(t * 2 * Math.PI * 1.7);
@@ -1390,8 +1609,8 @@
         e.pivot.rotation.x = e.pivot.rotation.x * (1 - gagG) + gax * gagG;
         e.pivot.rotation.y = e.pivot.rotation.y * (1 - gagG) + gay * gagG;
       }
-      e.lid.rotation.x = -Math.PI / 2 + Math.max(blink, 0.37 * frown, 0.86 * wince, 0.9 * eyeShut, 0.84 * yawn) * Math.PI;   // squeezed nearly shut in a wince
-      e.lid.rotation.z = e.s * 0.42 * Math.max(frown, wince) * (1 - blink);
+      e.lid.rotation.x = -Math.PI / 2 + Math.max(e.rest, blink, 0.37 * frown, 0.86 * wince, 0.9 * eyeShut, 0.84 * yawn) * Math.PI;   // squeezed nearly shut in a wince
+      e.lid.rotation.z = e.s * 0.42 * Math.max(frown, wince, e.scowl) * (1 - blink);
     });
 
     renderer.render(scene, camera);
@@ -1402,10 +1621,10 @@
   var STAR = '<svg class="star" viewBox="0 0 24 24"><path fill="#ffb800" d="M12 1.8l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.6 5.700 21.2l1.5-7.1L1.800 9.2 9 8.400z"/></svg>';
   var T = {
     en: {
-      title: 'Morning with Zubby', lead: 'Pick a job and copy Zubby.',
+      title: 'Morning with {name}', lead: 'Pick a job and copy {name}.', name: { zubby: 'Zubby', zelly: 'Zelly' }, pick: 'Choose your monster',
       start: 'Brush teeth · 2 min', startBed: 'Make the bed · 40 sec', startDress: 'Get dressed · 40 sec', startWash: 'Wash face · 40 sec', startHair: 'Comb hair · 40 sec', pause: 'Pause', resume: 'Keep going', skip: 'Next step', home: 'Home', again: 'Brush again',
       progBtn: 'Progress ›', progTitle: 'Progress', jobsDone: 'Jobs done', badges: 'Badges', newBadge: 'New badge: ',
-      stat: { stars: 'stars', streak: 'days in a row', best: 'best streak', days: 'days with Zubby', mins: 'minutes', badges: 'badges' },
+      stat: { stars: 'stars', streak: 'days in a row', best: 'best streak', days: 'days with Homie', mins: 'minutes', badges: 'badges' },
       ach: { first: ['First star', 'Finish your first job'], teeth5: ['Shiny teeth', 'Brush your teeth 5 times'], teeth30: ['Tooth hero', 'Brush your teeth 30 times'],
              all5: ['Try everything', 'Do each of the five jobs once'], morning: ['Super morning', 'Do all five jobs in one day'],
              streak3: ['Three in a row', 'Come back 3 days in a row'], streak7: ['Whole week', 'Come back 7 days in a row'],
@@ -1413,7 +1632,7 @@
       doneTitle: { teeth: 'Sparkling clean!', bed: 'Bed is made!', dress: 'All dressed!', wash: 'Fresh face!', hair: 'Looking sharp!' }, stars: function (n) { return n === 0 ? 'Earn a star for every job you finish' : n === 1 ? '1 star earned' : n + ' stars earned'; },
       stepOf: function (i, n) { return 'Step ' + i + ' of ' + n; },
       steps: {
-        prep: ['Get ready', 'Hi, I am Zubby! Put a little toothpaste on your brush. A blob the size of a pea is enough.'],
+        prep: ['Get ready', 'Hi, I am {name}! Put a little toothpaste on your brush. A blob the size of a pea is enough.'],
         topFront: ['Top teeth, front', 'Start with your top teeth. Brush the front in tiny circles, from one side to the other.'],
         topBack: ['Top teeth, inside', 'Now the inside of your top teeth. Open wide, like a hippo!'],
         botFront: ['Bottom teeth, front', 'Down to the bottom teeth. Tiny circles on the front, side to side.'],
@@ -1445,10 +1664,10 @@
       done: { teeth: 'Spit out the toothpaste and rinse your brush. Great job! Your teeth are sparkling clean!', bed: 'Your bed looks so cosy. Great job!', dress: 'You got dressed all by yourself. Great job!', wash: 'Fresh and clean. Great job!', hair: 'Your hair looks great. Great job!' }
     },
     ru: {
-      title: 'Утро с Зубби', lead: 'Выбери дело и повторяй за Зубби.',
+      title: 'Утро с {name}', lead: 'Выбери дело и повторяй за {name}.', name: { zubby: 'Зубби', zelly: 'Зелли' }, pick: 'Выбери монстрика',
       start: 'Чистить зубы · 2 мин', startBed: 'Заправить кровать · 40 сек', startDress: 'Одеться · 40 сек', startWash: 'Умыться · 40 сек', startHair: 'Причесаться · 40 сек', pause: 'Пауза', resume: 'Продолжить', skip: 'Дальше', home: 'Домой', again: 'Ещё раз',
       progBtn: 'Успехи ›', progTitle: 'Успехи', jobsDone: 'Сделано дел', badges: 'Значки', newBadge: 'Новый значок: ',
-      stat: { stars: 'звёзды', streak: 'дней подряд', best: 'рекорд подряд', days: 'дней с Зубби', mins: 'минут', badges: 'значки' },
+      stat: { stars: 'звёзды', streak: 'дней подряд', best: 'рекорд подряд', days: 'дней с Homie', mins: 'минут', badges: 'значки' },
       ach: { first: ['Первая звезда', 'Сделай первое дело'], teeth5: ['Блестящие зубки', 'Почисти зубы 5 раз'], teeth30: ['Герой зубов', 'Почисти зубы 30 раз'],
              all5: ['Всё попробовал', 'Сделай каждое из пяти дел'], morning: ['Суперутро', 'Сделай все пять дел за один день'],
              streak3: ['Три дня подряд', 'Приходи 3 дня подряд'], streak7: ['Целая неделя', 'Приходи 7 дней подряд'],
@@ -1460,7 +1679,7 @@
       },
       stepOf: function (i, n) { return 'Шаг ' + i + ' из ' + n; },
       steps: {
-        prep: ['Готовимся', 'Привет, я Зубби! Выдави на щётку немного пасты. Хватит капельки размером с горошину.'],
+        prep: ['Готовимся', 'Привет, я {name}! Выдави на щётку немного пасты. Хватит капельки размером с горошину.'],
         topFront: ['Верхние зубы, снаружи', 'Начинаем с верхних зубов. Чистим снаружи маленькими кружочками, от края до края.'],
         topBack: ['Верхние зубы, изнутри', 'Теперь верхние зубы изнутри. Открой рот широко, как бегемот!'],
         botFront: ['Нижние зубы, снаружи', 'Переходим к нижним зубам. Маленькие кружочки снаружи, от края до края.'],
@@ -1577,24 +1796,28 @@
         if (sc > best) { best = sc; pick = v; }
       }
       if (pick) u.voice = pick;
-      u.pitch = 1.15; u.rate = 0.95; u.volume = 1;
+      u.pitch = who.voice.pitch; u.rate = 0.95; u.volume = 1;
       ss.speak(u);
     } catch (e) {}
   }
   function hush() { try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {} }
   function say(text) { $('caption').textContent = text; speak(text); }
+  function named(text) { return text.replace(/\{name\}/g, T[lang].name[who.id]); }   // the words are the same for both monsters, bar the name
+  function line(key) { return named(T[lang].steps[key][1]); }                        // what is said in a step
 
   function paint() {                       // (re)write every label in the current language
     var d = T[lang], nodes = document.querySelectorAll('[data-t]');
-    for (var i = 0; i < nodes.length; i++) nodes[i].textContent = d[nodes[i].getAttribute('data-t')];
+    for (var i = 0; i < nodes.length; i++) nodes[i].textContent = named(d[nodes[i].getAttribute('data-t')]);
     document.documentElement.lang = lang;
     var labs = document.querySelectorAll('[data-label]');   // icon buttons: the words stay as the accessible name
     for (i = 0; i < labs.length; i++) { var lt = d[labs[i].getAttribute('data-label')]; labs[i].setAttribute('aria-label', lt); labs[i].title = lt; }
     $('lang-en').setAttribute('aria-pressed', lang === 'en'); $('lang-ru').setAttribute('aria-pressed', lang === 'ru');
+    var faces = $('cast').children;
+    for (i = 0; i < faces.length; i++) { var fid = faces[i].getAttribute('data-who'); faces[i].setAttribute('aria-pressed', fid === (swapTo || who.id)); faces[i].setAttribute('aria-label', d.name[fid]); faces[i].title = d.name[fid]; }
     $('starcount').textContent = d.stars(stars);
     $('pause').textContent = paused ? d.resume : d.pause;
     $('quit').setAttribute('aria-label', d.home);
-    if (screen === 'session') { $('stepname').textContent = d.steps[STEPS[stepI].key][0]; $('caption').textContent = paused ? d.paused : d.steps[STEPS[stepI].key][1]; $('count').textContent = d.stepOf(stepI + 1, STEPS.length); }
+    if (screen === 'session') { $('stepname').textContent = d.steps[STEPS[stepI].key][0]; $('caption').textContent = paused ? d.paused : line(STEPS[stepI].key); $('count').textContent = d.stepOf(stepI + 1, STEPS.length); }
     $('donetitle').textContent = d.doneTitle[task];
     if (screen === 'done') $('donetext').textContent = d.done[task];
     $('newbadge').hidden = !(screen === 'done' && freshBadges.length);
@@ -1628,7 +1851,7 @@
     if (st.wash) { washPhase = st.key; washT = 0; washCue = 0; }
     if (st.hair) { hairPhase = st.key; hairT = 0; hairCue = -1; }
     if (i > 0) zfx('sparkle');
-    say(d.steps[st.key][1]);
+    say(line(st.key));
   }
   function startSession(which) {
     if (typeof which === 'string') task = which;
@@ -1779,8 +2002,9 @@
     }
     stool.visible = false; scene.add(stool);
   })();
-  function buildClothes() {                // built the first time they are needed (takes a moment)
+  function buildClothes() {                // built the first time they are needed (takes a moment), to fit whoever is on stage
     if (CL) return;
+    var ch = who;
     var cloth = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.75, clearcoat: 0, reflectivity: 0.2 });
     cloth.onBeforeCompile = function (sh) {  // same leg rig and mouth squeeze as the skin underneath
       sh.uniforms.uLeg = walkU.uLeg; sh.uniforms.uArm = walkU.uArm; sh.uniforms.uMouth = walkU.uMouth;
@@ -1794,31 +2018,31 @@
       var wl = new Float32Array(n), wa = new Float32Array(n), cols = new Float32Array(n * 3);
       for (var i = 0; i < n; i++) {
         var x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], c = paint(x, y, z);
-        if (y < -0.8 && Math.abs(x) < 0.95) wl[i] = smooth(0.01, 0.11, bodyOnly(Math.abs(x), y, z));
+        if (y < -0.8 && Math.abs(x) < ch.legX) wl[i] = smooth(0.01, 0.11, ch.body(x, y, z));
         cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
       }
       g.setAttribute('aLeg', new THREE.BufferAttribute(wl, 1)); g.setAttribute('aArm', new THREE.BufferAttribute(wa, 1));
       g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-      var m = add(new THREE.Mesh(g, cloth));
+      var m = add(new THREE.Mesh(g, cloth), ch.root);
       m.customDepthMaterial = depthMat; m.frustumCulled = false; m.visible = false;
       return { m: m, c: centre };
     }
     var coral = col('#ff5d6c'), cream = col('#fff6e0'), indigo = col('#3d4fd6'), sky = col('#8f9bff'), white = col('#ffffff');
-    CL = {
+    CL = ch.CL = {
       // T-shirt: striped, cut away in a big scoop around the mouth
-      shirt: garment(function (x, y, z) { return Math.max(core(x, y, z) - 0.045, y - 0.30, -(y + 0.56), 0.13 - mouth(x, y, z)); },
+      shirt: garment(function (x, y, z) { return Math.max(ch.core(x, y, z) - 0.045, y - 0.30, -(y + 0.56), 0.13 - mouth(x, y, z)); },
         -1.25, -0.66, -1.1, 1.25, 0.4, 1.12, function (x, y) { return Math.floor((y + 0.56) / 0.123) % 2 === 0 ? coral : cream; }, [0, -0.13, 0]),
-      shorts: garment(function (x, y, z) { return Math.max(core(x, y, z) - 0.035, y + 0.50, -(y + 1.12)); },
+      shorts: garment(function (x, y, z) { return Math.max(ch.core(x, y, z) - 0.035, y + 0.50, -(y + 1.12)); },
         -1.25, -1.22, -1.12, 1.25, -0.4, 1.12, function (x, y) { return y > -0.6 ? sky : indigo; }, [0, -0.81, 0]),
-      sockR: garment(function (x, y, z) { return Math.max(core(x, y, z) - 0.03, y + 1.25, -x); },
-        -0.1, -1.72, -0.6, 1.0, -1.15, 0.75, function (x, y) { return y > -1.34 ? coral : white; }, [0.47, -1.44, 0.06]),
-      sockL: garment(function (x, y, z) { return Math.max(core(x, y, z) - 0.03, y + 1.25, x); },
-        -1.0, -1.72, -0.6, 0.1, -1.15, 0.75, function (x, y) { return y > -1.34 ? coral : white; }, [-0.47, -1.44, 0.06]),
+      sockR: garment(function (x, y, z) { return Math.max(ch.core(x, y, z) - 0.03, y + 1.25, -x); },
+        -0.1, -1.72, -0.6, 1.1, -1.15, 0.95, function (x, y) { return y > -1.34 ? coral : white; }, [0.47, -1.44, 0.06]),
+      sockL: garment(function (x, y, z) { return Math.max(ch.core(x, y, z) - 0.03, y + 1.25, x); },
+        -1.1, -1.72, -0.6, 0.1, -1.15, 0.95, function (x, y) { return y > -1.34 ? coral : white; }, [-0.47, -1.44, 0.06]),
       sleeves: []
     };
     var sleeveMat = new THREE.MeshPhysicalMaterial({ color: coral, roughness: 0.75, clearcoat: 0, reflectivity: 0.2, side: THREE.DoubleSide });
     for (var i = 0; i < 2; i++) {          // short sleeves ride on the arms
-      var sl = add(new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.255, 0.36, 28, 1, true), sleeveMat), armMesh[i].parent);
+      var sl = add(new THREE.Mesh(new THREE.CylinderGeometry(ch.sleeve[0], ch.sleeve[1], ch.sleeve[2], 28, 1, true), sleeveMat), armMesh[i].parent);
       sl.position.y = -0.2; sl.scale.set(0.001, 0.001, 0.001); sl.visible = false;
       CL.sleeves.push(sl);
     }
@@ -1898,7 +2122,7 @@
     dressCue = cue;
     extraYaw = yaw;
     armPose.on += (armOn - armPose.on) * k; if (armOn) { armPose.a[0] = aL; armPose.a[1] = aR; armPose.s[0] = armPose.s[1] = 1; armPose.t[0] = armPose.t[1] = null; }
-    for (var si = 0; si < 2; si++) { var sv = Math.max(0.001, slv[si]); CL.sleeves[si].visible = slv[si] > 0.01; CL.sleeves[si].scale.set(sv * 0.85, sv, sv); }
+    for (var si = 0; si < 2; si++) { var sv = Math.max(0.001, slv[si]); CL.sleeves[si].visible = slv[si] > 0.01; CL.sleeves[si].scale.set(sv * who.sleeve[3], sv, sv); }
   }
 
   // ====================== Washing his face ======================
@@ -1926,11 +2150,10 @@
     for (var i = 0; i < 40; i++) { var d = new THREE.Mesh(dropG, dropM); d.visible = false; washFx.add(d); drops.push({ m: d, life: 0, vx: 0, vy: 0, vz: 0 }); }
     var foam = vinyl('#ffffff', { roughness: 0.15 }), bubG = new THREE.SphereGeometry(1, 18, 14);
     var SPOTS2 = [[0.78, 0.45], [0.86, 0.25], [0.8, 0.05], [0.7, 0.6], [0.68, -0.15], [0.4, -0.24], [0.3, 0.86], [0.15, 0.78], [0.5, 0.8]];
-    function onFace(x, y, n) {             // a bubble sitting on the skin at (x, y)
-      var t = 1 - 0.13 * (y / 1.18), q = 1 - (x / t) * (x / t) - (y / 1.18) * (y / 1.18), z = 0.88 * t * Math.sqrt(Math.max(0.02, q));
+    function onFace(x, y, n) {             // a bubble sitting on the skin at (x, y); cast() sets it on the face on stage
       var rr = 0.075 + 0.05 * ((n * 7) % 5) / 4, m = new THREE.Mesh(bubG, foam);
-      m.position.set(x, y, z + rr * 0.45); m.visible = false; washFx.add(m);
-      bubbles.push({ m: m, r: rr, s: 0, order: (n * 5) % 20 });
+      m.visible = false; washFx.add(m);
+      bubbles.push({ m: m, r: rr, s: 0, order: (n * 5) % 20, x: x, y: y });
     }
     var n = 0;
     SPOTS2.forEach(function (p) { onFace(p[0], p[1], n++); onFace(-p[0], p[1], n++); });
@@ -1989,7 +2212,7 @@
       armOn = 1; shut = 1;
       var ph = tt * 2 * Math.PI * 1.7;
       if (u < 0.45 || u > 0.8) { tR = [0.9, 0.28 + 0.2 * Math.sin(ph), 0.62 + 0.03 * Math.cos(ph)]; tL = [-0.9, 0.28 - 0.2 * Math.sin(ph), 0.62 - 0.03 * Math.cos(ph)]; }
-      else { tR = [0.42 + 0.12 * Math.cos(ph), 0.9 + 0.07 * Math.sin(ph), 0.7]; tL = [-0.42 + 0.12 * Math.cos(ph), 0.9 - 0.07 * Math.sin(ph), 0.7]; }
+      else { var bw = who.brow; tR = [bw[0] + 0.12 * Math.cos(ph), bw[1] + 0.07 * Math.sin(ph), bw[2]]; tL = [-bw[0] + 0.12 * Math.cos(ph), bw[1] - 0.07 * Math.sin(ph), bw[2]]; }
       cue = Math.floor(tt * 3.4) + 1;
       if (cue !== washCue && run) WSFX.squeak(cue % 2);
       bubbles.forEach(function (o) { o.gone = false; o.want = smooth(o.order / 20 * 0.8, o.order / 20 * 0.8 + 0.08, u); });
@@ -2043,7 +2266,7 @@
   // Zubby has a tuft of orange hair on top of his head: twenty locks, each with a messy pose (bed hair)
   // and a neat one (swept to the side). A comb on a long handle rakes through a row at a time; every
   // pass moves the locks it touches halfway from messy to neat.
-  var hairWanted = false, hairPhase = 'none', hairT = 0, hairCue = -1, combOn = 0, hairTurned = false;
+  var hairWanted = false, hairPhase = 'none', hairT = 0, hairCue = -1, combOn = 0, hairTurned = false, hairShow = 1;
   var HAIR_ORDER = ['hairPrep', 'hairFront', 'hairSides', 'hairBack', 'hairLook', 'hairDone'];
   var locks = [], comb = new THREE.Group(), HROWS = [0.3, 0.15, 0, -0.15, -0.3];
   var hUp = new THREE.Vector3(0, 1, 0), hDir = new THREE.Vector3(), hQ = new THREE.Quaternion(), hQw = new THREE.Quaternion(), hAxis = new THREE.Vector3(0, 0, 1);
@@ -2052,11 +2275,9 @@
     var orange = vinyl('#ff8f1f', { roughness: 0.45, clearcoat: 0.3 });
     HROWS.forEach(function (z, row) {
       [-0.26, -0.09, 0.09, 0.26].forEach(function (x) {
-        var t = 0.87, y = 1.18 * Math.sqrt(Math.max(0.05, 1 - (x / t) * (x / t) - (z / (0.88 * t)) * (z / (0.88 * t)))) - 0.04;
-        var m = add(new THREE.Mesh(lockG, orange));
-        m.position.set(x, y, z);
+        var m = add(new THREE.Mesh(lockG, orange));   // cast() roots it on the head on stage, in his own hair colour
         var neat = new THREE.Quaternion().setFromUnitVectors(hUp, hDir.set(0.74, 0.46, 0.12 + 0.62 * (z / 0.3)).normalize());   // swept to one side; fringe forward, back rows back
-        locks.push({ m: m, row: row, x: x, y: y, neatQ: neat, messQ: new THREE.Quaternion(), neat: 0, kick: 0, stroke: -1, ph: Math.random() * 6.28 });
+        locks.push({ m: m, row: row, x: x, neatQ: neat, messQ: new THREE.Quaternion(), neat: 0, kick: 0, stroke: -1, ph: Math.random() * 6.28 });
       });
     });
     // the comb: a row of teeth on a long handle (+x runs from the teeth towards the hand)
@@ -2079,13 +2300,16 @@
     twang: function () { tone(330, 170, 0.28, 0.12, 'triangle', 0, 18); },                 // a tangle giving way
     boing: function () { tone(260, 520, 0.2, 0.1, 'sine', 0, 14); }
   };
-  var COMB_HAND = [0.55, -0.5, 0.68], COMB_LEN = 0.95;
+  var COMB_HAND = [0.55, -0.5, 0.68];
   (function () { var l = Math.sqrt(COMB_HAND[0] * COMB_HAND[0] + COMB_HAND[1] * COMB_HAND[1] + COMB_HAND[2] * COMB_HAND[2]); COMB_HAND = COMB_HAND.map(function (v) { return v / l; }); })();
   function hairTick(dt, run) {
     var t = simT, i;
     // the locks live all the time: lean between messy and neat, sway a little, spring when touched
+    // (Zubby always wears his tuft; Zelly is bald, and sprouts his only for the combing)
+    hairShow += ((who.bald && !hairWanted ? 0 : 1) - hairShow) * (1 - Math.exp(-dt * 7));
     for (i = 0; i < locks.length; i++) {
       var o = locks[i];
+      o.m.visible = hairShow > 0.02; o.m.scale.setScalar(Math.max(0.001, hairShow));
       o.kick *= Math.exp(-dt * 3.5);
       hQ.copy(o.messQ).slerp(o.neatQ, smooth(0, 1, o.neat));
       hQw.setFromAxisAngle(hAxis, (0.07 * (1 - o.neat) + 0.02) * Math.sin(t * 3 + o.ph) + o.kick * 0.5 * Math.sin(t * 17 + o.ph));
@@ -2104,7 +2328,7 @@
     } else if (idx >= 1 && idx <= 3) {     // strokes: across one row, lift, come back, next row
       var seq = idx === 1 ? [0, 1] : idx === 2 ? [2, 1, 2] : [3, 4], PER = 1.1, sid = Math.floor(tt / PER), s = (tt / PER) % 1, row = seq[sid % seq.length];
       var sx = s < 0.7 ? mix(-0.44, 0.46, smooth(0, 0.7, s)) : mix(0.46, -0.44, smooth(0.7, 1, s)), lift = s < 0.7 ? 0 : 0.28 * Math.sin(Math.PI * (s - 0.7) / 0.3);
-      C = [sx, 1.1 * Math.sqrt(Math.max(0.3, 1 - sx * sx)) + 0.26 + lift, HROWS[row]];
+      C = [sx, who.combY(sx) + lift, HROWS[row]];
       armOn = 1; yaw = idx === 3 ? Math.PI * smooth(0, 0.13, u) : 0;
       if (s < 0.7 && run && u < 0.99) locks.forEach(function (o) {
         if (o.row !== row || o.stroke === idx * 100 + sid || Math.abs(o.x - sx) > 0.09) return;
@@ -2122,7 +2346,7 @@
     hairCue = cue;
     extraYaw = idx === 5 ? 0 : yaw;
     // the comb sits at C with its handle running down and forward to the hand, which reaches for the handle's end
-    var H = [C[0] + COMB_HAND[0] * COMB_LEN, C[1] + COMB_HAND[1] * COMB_LEN, C[2] + COMB_HAND[2] * COMB_LEN];
+    var H = [C[0] + COMB_HAND[0] * who.combLen, C[1] + COMB_HAND[1] * who.combLen, C[2] + COMB_HAND[2] * who.combLen];
     bvX.set(COMB_HAND[0], COMB_HAND[1], COMB_HAND[2]); bvY.set(0, 1, 0).addScaledVector(bvX, -bvX.y).normalize(); bvZ.crossVectors(bvX, bvY);
     comb.quaternion.setFromRotationMatrix(brushM.makeBasis(bvX, bvY, bvZ));
     comb.position.set(C[0], C[1], C[2]);
@@ -2274,28 +2498,53 @@
   $('pause').addEventListener('click', function () {
     paused = !paused;
     if (paused) { hush(); setBrushing(false); $('caption').textContent = T[lang].paused; }
-    else { var st = STEPS[stepI]; if (st.mode >= 0) setBrushing(true, st.mode); $('caption').textContent = T[lang].steps[st.key][1]; }
+    else { var st = STEPS[stepI]; if (st.mode >= 0) setBrushing(true, st.mode); $('caption').textContent = line(st.key); }
     $('pause').textContent = paused ? T[lang].resume : T[lang].pause;
   });
   $('lang').addEventListener('click', function (e) {
     var b = e.target.closest('[data-lang]'); if (!b) return;
     lang = b.getAttribute('data-lang'); store('zubby-lang', lang); hush(); paint();
-    if (screen === 'session' && !paused) speak(T[lang].steps[STEPS[stepI].key][1]);
+    if (screen === 'session' && !paused) speak(line(STEPS[stepI].key));
   });
   $('snd').addEventListener('click', function () {
     soundOn = !soundOn; $('snd').setAttribute('aria-pressed', soundOn);
     if (!soundOn) hush(); else audioInit();
     keepAlive(soundOn);
   });
+  // ---------- Who is on stage ----------
+  function cast(id) {                      // put one of the cast on stage (building him first if this is his first time)
+    var ch = CAST[id] || CAST.zubby;
+    if (who && who !== ch) {               // the one leaving takes his half-worn clothes with him
+      if (CL) { CL.shirt.m.visible = CL.shorts.m.visible = CL.sockR.m.visible = CL.sockL.m.visible = false; CL.sleeves[0].visible = CL.sleeves[1].visible = false; }
+      dressPhase = 'none'; who.root.visible = false;
+    }
+    who = ch; SHOULDER = ch.shoulder; ARM_AXIS.set(Math.sin(ch.tilt), -Math.cos(ch.tilt), 0);
+    if (!ch.built) buildChar(ch);
+    ch.root.visible = true;
+    arms = ch.arms; armMesh = ch.armMesh; eyes = ch.eyes; BRUSH_MODES = ch.modes; CL = ch.CL || null;
+    fingers.forEach(function (m) { m.material = ch.handMat; });
+    VOX.f = ch.voice.f; VOX.k = ch.voice.k;
+    // hair and soap bubbles sit on his own head and face
+    locks.forEach(function (o) { o.m.material = ch.hairMat; o.m.position.set(o.x, ch.hairY(o.x, HROWS[o.row]), HROWS[o.row]); });
+    bubbles.forEach(function (o) { o.m.position.set(o.x, o.y, ch.faceZ(o.x, o.y) + o.r * 0.45); });
+    messUpHair(); washReset(); hairShow = ch.bald ? 0 : 1;
+  }
+  $('cast').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-who]'); if (!b || swapT >= 0) return;
+    var id = b.getAttribute('data-who'); if (id === who.id || !CAST[id]) return;
+    audioInit(); hush(); jumpT = -1; yawnT = -1; yawnClock = 3;
+    swapTo = id; swapT = 0; store('homie-who', id); zfx('whee'); paint();
+  });
   // tap Zubby (a tap, not a drag) and he jumps
   var tapAt = null;
   canvas.addEventListener('pointerdown', function (e) { tapAt = { x: e.clientX, y: e.clientY, t: Date.now() }; });
   canvas.addEventListener('pointerup', function (e) {
-    if (tapAt && Date.now() - tapAt.t < 300 && Math.abs(e.clientX - tapAt.x) + Math.abs(e.clientY - tapAt.y) < 12 && screen !== 'session') { if (jumpT < 0) { audioInit(); zfx(['whee', 'boing', 'giggle', 'lala'][Math.floor(Math.random() * 4)]); } jump(); }
+    if (tapAt && Date.now() - tapAt.t < 300 && Math.abs(e.clientX - tapAt.x) + Math.abs(e.clientY - tapAt.y) < 12 && screen !== 'session' && swapT < 0) { if (jumpT < 0) { audioInit(); zfx(['whee', 'boing', 'giggle', 'lala'][Math.floor(Math.random() * 4)]); } jump(); }
     tapAt = null;
   });
   try { if (window.speechSynthesis) window.speechSynthesis.getVoices(); } catch (e) {}   // warm up the voice list
   germRespawn = false;                     // in the app, germs come back only when a new session starts
+  cast(store('homie-who'));                // whoever was picked last time
   show('home');
 
   frame();
