@@ -450,7 +450,8 @@
   // his arms are separate pieces: the same green, with the paws dipped too (local y runs down the arm).
   // They are rubber. uWave pulls the arm out long and thin between shoulder and wrist (the paw rides on
   // the end of it, whole) and runs a wave along it: x is the height of the wave, y its phase at the
-  // shoulder, z the phase per unit of length, w the extra length.
+  // shoulder, z the phase per unit of length, w the extra length. uDrag bends the arm so that the hand
+  // trails behind a fast swing (how far, forwards or back).
   var ARM_WAVE = [
     'float wvQ = clamp((-position.y - 0.05) / 0.37, 0.0, 1.0);',
     'float wvR = wvQ * wvQ * (3.0 - 2.0 * wvQ);',
@@ -462,16 +463,18 @@
   var ARM_WAVE_POS = [
     'transformed.xz *= 1.0 - (1.0 - pow(1.0 + uWave.w * 2.7, -0.45)) * smoothstep(0.0, 0.35, wvQ) * (1.0 - smoothstep(0.65, 1.0, wvQ));',
     'transformed.y -= uWave.w * wvR;',
-    'transformed.x += uWave.x * wvT * wvT * (3.0 - 2.0 * wvT) * sin(wvA);'
+    'transformed.x += uWave.x * wvT * wvT * (3.0 - 2.0 * wvT) * sin(wvA);',
+    'transformed.z += uDrag * wvT * wvT * (3.0 - 2.0 * wvT);'
   ].join('\n');
   var armWave = [{ value: new THREE.Vector4() }, { value: new THREE.Vector4() }];   // left arm, right arm
-  function slimeArm(u) {                  // the skin of one arm, and the matching material for its shadow
+  var armBend = [{ value: 0 }, { value: 0 }];
+  function slimeArm(u, ud) {              // the skin of one arm, and the matching material for its shadow
     var m = vinyl(SLIME, MATTE), d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     m.onBeforeCompile = function (sh) {
       sh.uniforms.uDipCol = { value: col(MOSS) };
-      sh.uniforms.uWave = u;
+      sh.uniforms.uWave = u; sh.uniforms.uDrag = ud;
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vOP;\nuniform vec4 uWave;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vOP;\nuniform vec4 uWave;\nuniform float uDrag;')
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + ARM_WAVE + '\n' + ARM_WAVE_NORMAL)
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;\n' + ARM_WAVE_POS);
       sh.fragmentShader = sh.fragmentShader
@@ -483,14 +486,14 @@
         ].join('\n'));
     };
     d.onBeforeCompile = function (sh) {
-      sh.uniforms.uWave = u;
+      sh.uniforms.uWave = u; sh.uniforms.uDrag = ud;
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform vec4 uWave;')
+        .replace('#include <common>', '#include <common>\nuniform vec4 uWave;\nuniform float uDrag;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + ARM_WAVE + '\n' + ARM_WAVE_POS);
     };
     return { skin: m, depth: d };
   }
-  var slimeArms = [slimeArm(armWave[0]), slimeArm(armWave[1])];
+  var slimeArms = [slimeArm(armWave[0], armBend[0]), slimeArm(armWave[1], armBend[1])];
 
   // ---------- Character ----------
   var monster = new THREE.Group();
@@ -756,7 +759,9 @@
       hairY: function (x, z) { var t = 0.87; return 1.18 * Math.sqrt(Math.max(0.05, 1 - (x / t) * (x / t) - (z / (0.88 * t)) * (z / (0.88 * t)))) - 0.04; },
       combY: function (x) { return 1.1 * Math.sqrt(Math.max(0.3, 1 - x * x)) + 0.26; },
       faceZ: function (x, y) { var t = 1 - 0.13 * (y / 1.18), q = 1 - (x / t) * (x / t) - (y / 1.18) * (y / 1.18); return 0.88 * t * Math.sqrt(Math.max(0.02, q)); },
-      voice: { pitch: 1.15, f: 300, k: 1.15 }
+      voice: { pitch: 1.15, f: 300, k: 1.15 },
+      // how he bounces: body / arm = [stiffness, damping] of their springs; stretch / bend: how much a fast-swinging arm pulls out and trails
+      bounce: { body: [200, 11], arm: [120, 10.5], stretch: 0.06, bend: 0 }      // heavy: a landing is over in two wobbles, and his arms are firm
     },
     zelly: {
       id: 'zelly', prepare: zelPrepare, body: zelBody, core: zelCore, core0: zelCore0, sdf: zelSdf, sdf0: zelSdf0, arm: zelArm,
@@ -769,6 +774,7 @@
       combY: function (x) { return 0.80 + 0.92 * Math.sqrt(Math.max(0.3, 1 - x * x / 0.4356)) + 0.22; },
       faceZ: function (x, y) { var z = 1.8, d; for (var i = 0; i < 90; i++) { d = zelCore0(x, y, z); if (d < 0.002) break; z -= d * 0.8; } return z; },
       voice: { pitch: 0.6, rate: 0.9, f: 200, k: 0.95, w: 1 },   // low, slow and hoarse: he wheezes
+      bounce: { body: [150, 6.5], arm: [95, 7.5], stretch: 0.05, bend: 0.1 },    // rubber: looser, he wobbles for longer and his arms whip
       nature: ['tall', 'wave']               // he is rubber: see "A nature of his own"
     }
   }, who = null;                         // who: the one on stage
@@ -833,7 +839,7 @@
       pupil.scale.set(1.185, 1.185, 0.52);
       var base = { x: E.gaze[n][0], y: E.gaze[n][1] };   // the resting gaze (Zubby's is a little wonky)
       pivot.rotation.set(base.x, base.y, 0);
-      ch.eyes.push({ pivot: pivot, base: base, lid: lid, s: sd, rest: E.rest, scowl: E.scowl });   // rest: how far the lids hang when open; scowl: their slant
+      ch.eyes.push({ pivot: pivot, base: base, lid: lid, pupil: pupil, s: sd, rest: E.rest, scowl: E.scowl });   // rest: how far the lids hang when open; scowl: their slant
     });
 
     // the toothbrushing moves are planned for this body
@@ -1288,7 +1294,7 @@
     stepWalk: function () { tone(210, 105, 0.11, 0.22); tone(720, 980, 0.05, 0.04, 'sine', 0.03); },          // soft "pum" + tiny squeak
     stepRun: function () { tone(520, 250, 0.07, 0.16, 'triangle'); tone(1150, 1750, 0.05, 0.05, 'sine', 0.02); }, // squeaky patter
     pant: function () { hiss(450, 900, 0.16, 0.05, 1); },
-    jump: function () { tone(330, 150, 0.2, 0.2); tone(280, 1500, 0.5, 0.2, 'sine', 0.2); tone(1500, 420, 0.4, 0.1, 'sine', 0.62); },   // crouch "wuu", slide whistle up, and down
+    jump: function () { tone(330, 150, 0.3, 0.2); tone(280, 1500, 0.42, 0.2, 'sine', 0.3); tone(1500, 420, 0.36, 0.1, 'sine', 0.74); },   // crouch "wuu", slide whistle up, and down
     land: function () { tone(170, 55, 0.25, 0.4); tone(620, 140, 0.45, 0.16, 'triangle', 0.02, 13); },        // thud + springy boing
     tongueOut: function () { tone(170, 720, 0.17, 0.2); hiss(500, 1900, 0.12, 0.08, 2); },                     // "bloop"
     tongueIn: function () { hiss(2600, 450, 0.3, 0.22, 4); tone(720, 150, 0.26, 0.14); },                     // slurp
@@ -1331,7 +1337,23 @@
   var walkBtn = document.getElementById('walk');
   var runBtn = document.getElementById('run'), jumpBtn = document.getElementById('jump');
   var gait = 0, walkAmt = 0, runAmt = 0, phase = 0;   // gait: 0 stand, 1 walk, 2 run
-  var jumpT = -1, sqS = 0, armJS = 0, legJ = { w: 0, zL: 0, zR: 0, lL: 0, lR: 0 };
+  var jumpT = -1, legJ = { w: 0, zL: 0, zR: 0, lL: 0, lR: 0 };
+  var JUMP = { T0: 0.32, TA: 0.78, T1: 0.26, H: 1.8 };   // the crouch (with a hold at the bottom), the time in the air, the landing; and how high he goes
+  // Springs, not eases, carry the body to where a move wants it: an ease arrives and stops dead, a spring swings
+  // past and settles. x is where it is, v how fast it is going. How stiff and how damped is each one's own
+  // (`bounce` in the cast list): Zubby is heavy and settles quickly, Zelly is loose and wobbles for longer.
+  var squash = { x: 0, v: 0 };                                  // + squashed, - stretched
+  var armSw = [{ x: 0, v: 0 }, { x: 0, v: 0 }], armLate = 0;    // the jump's arm swing, one spring an arm; the left one hears of it late
+  var lean = { x: 0, v: 0 };                                    // tipping forward (+) and back
+  var armDrag = [0, 0], armWas = [0, 0];                        // how fast each arm is swinging: the hand drags behind
+  var goT = -1, wasGait = 0;                                    // the beat before he sets off: time into it
+  var brushGo = -1;                                             // and the beat before the brush comes up
+  var eyeLead = 0;                                              // an outside routine can send the eyes ahead of a turn (-1..1)
+  function springTo(s, to, k, c, dt) {                          // k: how stiff, c: how damped
+    var n = Math.ceil(dt / 0.012), h = dt / n;                  // small steps keep a lively spring steady on a slow frame
+    for (var i = 0; i < n; i++) { s.v += ((to - s.x) * k - s.v * c) * h; s.x += s.v * h; }
+    return s.x;
+  }
   var tongueBtn = document.getElementById('tongue'), tongueOut = false, tongueAmt = 0, tongueVel = 0;
   var gaze = { x: 0, y: 0 }, gazeClock = 1, blinkClock = 2, blinkP = -1, lastMouse = { x: 0, y: 0 }, mouseIdle = 9;
   var demoBtn = document.getElementById('demo'), brushBtns = document.querySelectorAll('[data-brush]');
@@ -1411,6 +1433,7 @@
 
   function setBrushing(on, mode) {
     if (on && brushing && mode !== brushMode) brushB = Math.min(brushB, 0.35);   // switching rows: dip the arm, then come back up
+    if (on && !brushing && brushB < 0.1) brushGo = 0;                            // from rest: the arm swings back a little first, then up
     brushing = on;
     if (on) { brushMode = mode; brushT = 0; applyGait(0); SFX.brushUp(); if (germRespawn && germsLeft(mode) === 0) resetGerms(mode); }
     for (var i = 0; i < brushBtns.length; i++) brushBtns[i].classList.toggle('on', on && i === brushMode);
@@ -1502,7 +1525,8 @@
   function startDemo() {
     setBrushing(false); brushB = 0;
     applyGait(0); setTongue(false);
-    walkAmt = 0; runAmt = 0; phase = 0; jumpT = -1; sqS = 0; armJS = 0;
+    walkAmt = 0; runAmt = 0; phase = 0; jumpT = -1; goT = -1; wasGait = 0; brushGo = -1; armLate = 0;
+    [squash, armSw[0], armSw[1], lean].forEach(function (sp) { sp.x = sp.v = 0; });
     legJ.w = legJ.zL = legJ.zR = legJ.lL = legJ.lR = 0;
     tongueAmt = 0; tongueVel = 0;
     monster.position.z = 0;
@@ -1511,14 +1535,29 @@
     gaze.x = gaze.y = 0; gazeClock = 0.8; blinkClock = 1.0; blinkP = -1; mouseIdle = 9;
     demoT = 0; demoBtn.classList.add('on');
   }
-  window.__film = { start: function () { filming = true; simT = 0; startDemo(); }, step: function (dt) { tick(dt); } };
+  // For reviewing the motion a frame at a time: start() stops the clock and begins the demo (start(true): he just
+  // stands there, to be tapped or sent off by hand); hold() only stops the clock, wherever the app is, so that a
+  // job can be stepped through; step(dt) plays one frame (step(dt, true): the app's too); probe() says where everything is.
+  window.__film = {
+    start: function (bare) { filming = true; simT = 0; startDemo(); if (bare) { demoT = -1; demoBtn.classList.remove('on'); } },
+    hold: function () { filming = true; },
+    step: function (dt, app) { tick(dt); if (app) appTick(dt); renderer.render(scene, camera); },
+    probe: function () {
+      return { y: monster.position.y, z: monster.position.z, sx: monster.scale.x, sy: monster.scale.y,
+               rx: monster.rotation.x, ry: monster.rotation.y, rz: monster.rotation.z,
+               armL: [arms[0].rotation.x, arms[0].rotation.z], armR: [arms[1].rotation.x, arms[1].rotation.z],
+               leg: walkU.uLeg.value.toArray(), jumpT: jumpT };
+    }
+  };
 
   function frame() {
     if (filming) return;
     requestAnimationFrame(frame);          // queue the next frame first: an error in one frame must never freeze Zubby for good
     var rawDt = clock.getDelta();
     tick(Math.min(0.05, rawDt));
-    appTick(Math.min(0.3, rawDt));
+    // The picture is drawn last, after the app has put its props where he is now. (Drawn before, anything meant to
+    // stay put while he jumps - the socks on the stool, the towel on the washstand - trailed him by a frame, and jittered.)
+    try { appTick(Math.min(0.3, rawDt)); } finally { renderer.render(scene, camera); }
   }
   function tick(dt) {
     simT += dt;
@@ -1550,30 +1589,47 @@
 
     // idle life: breathing, tongue wag, eyes drifting toward the pointer
     // gait: legs and arms are bent inside the skin shader; the body bobs, leans and travels forward
+    // Setting off from a standstill takes a beat of wind-up: he leans back, a little squashed, then goes with a
+    // stretch. Stopping, what he was carrying tips him forward (and the lean is a spring, so he rocks back past upright).
+    if (gait !== wasGait) {
+      if (gait > 0 && wasGait === 0 && walkAmt < 0.15) goT = 0;
+      if (gait === 0 && wasGait > 0) lean.v += (0.45 + 0.8 * runAmt) * walkAmt;
+      wasGait = gait;
+    }
+    var wind = 0, away = 0, GO = gait === 2 ? 0.22 : 0.15, goK = gait === 2 ? 1 : 0.55;   // a walk needs less of it than a run
+    if (goT >= 0) {
+      goT += dt;
+      if (gait === 0 || goT > GO + 0.2) goT = -1; else if (goT < GO) wind = goK; else away = goK;
+    }
     var k5 = 1 - Math.exp(-dt * 5);
-    walkAmt += ((gait > 0 ? 1 : 0) - walkAmt) * k5;
+    walkAmt += ((gait > 0 && !wind ? 1 : 0) - walkAmt) * k5;
     runAmt += ((gait === 2 ? 1 : 0) - runAmt) * k5;
     var A = walkAmt, r = runAmt;
     var runF = smooth(0.15, 0.85, r * A);     // 0..1: how much of the running face / panting is on
     var W = 5.2 + 7.8 * r, STEP = 0.2 + 0.15 * r, LIFT = 0.16 + 0.17 * r, BOB = 0.035 + 0.085 * r;
     phase += dt * W * A;
-    var sL = Math.sin(phase), cL = Math.cos(phase), bob = BOB * Math.abs(sL) * A;
+    var sL = Math.sin(phase), cL = Math.cos(phase), bob = BOB * Math.abs(sL) * A * (1 - legJ.w);   // (no stepping bob in mid-air: it would shake the hang at the top of a jump)
     var comp = bob * (1 - 0.7 * r);          // in a run the stance foot leaves the ground too
 
-    // jump: crouch, launch with a stretch, tuck the legs in the air, squash on landing
-    var jy = 0, sq = 0, tongueJ = 0, armT = 0;
+    // jump: crouch and hold, launch with a long stretch, hang at the top, drop fast, squash on landing. The eyes
+    // go first: up at where he is going in the crouch, wide at the launch, down at the ground on the way back, a squint as he lands
+    var jy = 0, sq = 0.07 * (wind - away), tight = false, tongueJ = 0, armT = 0, jLook = 0, jPop = 0, jSquint = 0;
     var legT = { w: 0, zL: 0, zR: 0, lL: 0, lR: 0 };   // airborne leg pose: weight, forward offsets, lifts
     if (jumpT >= 0) {
       jumpT += dt;
-      var T0 = 0.22, TA = 0.76, T1 = 0.24;
+      var T0 = JUMP.T0, TA = JUMP.TA, T1 = JUMP.T1;
       if (jumpT < T0) {
-        sq = 0.2 * Math.sin(jumpT / T0 * Math.PI / 2);
-        armT = -1.1;                                   // wind-up: arms swing back in the crouch
+        var cu = jumpT / T0;
+        sq = 0.26 * smooth(0, 0.62, cu); tight = true; // a long wind-up, slow in and held at the bottom for a few frames: the launch reads all the faster for it
+        armT = -1.1;                                   // arms swing back in the crouch
+        jLook = smooth(0.15, 0.6, cu);
       } else if (jumpT < T0 + TA) {
         var u = (jumpT - T0) / TA;
-        jy = 4 * 1.8 * u * (1 - u);
-        armT = u < 0.55 ? 2.7 : 2.7 - 1.9 * smooth(0.55, 1, u);   // throw them up overhead to launch, lower on the way down
-        sq = -0.13 * Math.max(0, 1 - u * 2.2) - 0.05 * Math.max(0, (u - 0.75) * 4);
+        jy = JUMP.H * (1 - Math.pow(Math.abs(2 * u - 1), 2.6));    // not a plain parabola: he leaves fast, hangs at the top and drops fast
+        armT = u < 0.6 ? 2.5 : 2.5 - 0.6 * smooth(0.6, 1, u);     // thrown up overhead (their springs carry them on past), and still up there as he drops
+        sq = -0.27 * (1 - smooth(0.12, 0.5, u)) - 0.12 * smooth(0.72, 0.98, u); tight = true;   // pulled out long off the ground, and again reaching down for it
+        jLook = 1 - 1.8 * smooth(0.42, 0.7, u);
+        jPop = smooth(0, 0.06, u) * (1 - smooth(0.35, 0.65, u));
         legT.w = 1;
         if (u < 0.16) {                       // push-off: legs fully stretched, trailing behind
           legT.zL = legT.zR = -0.17; legT.lL = legT.lR = -0.05;
@@ -1587,14 +1643,19 @@
         tongueJ = 0.32 * (1 - 2 * u);
       } else if (jumpT < T0 + TA + T1) {
         var v = (jumpT - T0 - TA) / T1;
-        sq = 0.2 * Math.sin(Math.PI * Math.sqrt(v)) * (1 - 0.3 * v);
-        armT = 0.5 * (1 - v);
+        if (v < 0.3) { sq = 0.34; tight = true; }      // the squash hits within a frame or two; then the spring is let go, and wobbles him back to rest
+        jLook = -0.8 * (1 - smooth(0, 0.6, v));
+        jSquint = smooth(0, 0.15, v) * (1 - smooth(0.35, 0.8, v));
       } else {
         jumpT = -1;
       }
     }
-    sqS += (sq - sqS) * (1 - Math.exp(-dt * 28));
-    armJS += (armT - armJS) * (1 - Math.exp(-dt * 20));
+    var BB = who.bounce.body, AB = who.bounce.arm;
+    springTo(squash, sq, tight ? 1400 : BB[0], tight ? 56 : BB[1], dt);   // a scripted beat is followed closely; left to itself the spring rings
+    // the arms ride softer springs than the body, so they arrive after it and swing on past. The left one hears
+    // of everything a moment late and does a little less of it: two arms doing exactly the same look like one.
+    armLate += (0.9 * armT - armLate) * (1 - Math.exp(-dt / 0.09));
+    springTo(armSw[1], armT, AB[0], AB[1], dt); springTo(armSw[0], armLate, AB[0], AB[1], dt);
     var kl = 1 - Math.exp(-dt * 22);
     legJ.w += (legT.w - legJ.w) * kl; legJ.zL += (legT.zL - legJ.zL) * kl; legJ.zR += (legT.zR - legJ.zR) * kl;
     legJ.lL += (legT.lL - legJ.lL) * kl; legJ.lR += (legT.lR - legJ.lR) * kl;
@@ -1608,20 +1669,31 @@
     var pl = legPose(-cL * STEP * gw + legJ.zL, (Math.max(0, sL) * LIFT - comp) * gw + legJ.lL);
     var pr = legPose(cL * STEP * gw + legJ.zR, (Math.max(0, -sL) * LIFT - comp) * gw + legJ.lR);
     walkU.uLeg.value.set(pl[0], pl[1], pr[0], pr[1]);
-    var armA = (0.4 + 0.45 * r) * A;
-    var gaitArm = cL * armA * (1 - Math.min(1, Math.abs(armJS)));   // the jump takes over from the walk swing
-    arms[0].rotation.set(-(gaitArm + armJS), 0, 0);
-    arms[1].rotation.set(-(-gaitArm + armJS), 0, 0);   // full reset: the brushing pose must not leave any twist behind
+    var armA = (0.4 + 0.45 * r) * A, swing = Math.cos(phase - 0.4) * armA;   // the arms swing a little behind the legs, not on the same beat
+    var dip = 0;                              // the beat before the brush comes up: that arm swings back and out first
+    if (brushGo >= 0) { brushGo += dt; var bg = brushGo / 0.34; dip = smooth(0, 0.4, bg) * (1 - smooth(0.5, 1, bg)); if (bg >= 1 || !brushing) brushGo = -1; }
+    for (var an = 0; an < 2; an++) {
+      var js = armSw[an].x, sgn = an ? 1 : -1;
+      var fwd = -sgn * swing * (1 - Math.min(1, Math.abs(js))) + js - (an ? 0.5 * dip : 0);   // the jump takes over from the walk swing
+      // seen from the front, a swing forwards or back hides behind the body: in the wind-up and up overhead the arms open out sideways too, clear of his outline
+      var out = Math.max(0, 1 - who.tilt) * (0.85 * smooth(0.1, 1.1, -js) + 0.63 * smooth(1.2, 2.6, js)) + (an ? 0.3 * dip : 0);   // (less, for arms that already hang wide)
+      arms[an].rotation.set(-fwd, 0, sgn * out);       // full reset: the brushing pose must not leave any twist behind
+      // a fast swing: the arm pulls out a little longer and (where it is rubber) the hand trails behind
+      var av = dt > 0 ? (fwd - armWas[an]) / dt : 0; armWas[an] = fwd;
+      armDrag[an] += (Math.max(-1, Math.min(1, av / 6)) - armDrag[an]) * (1 - Math.exp(-dt * 18));
+      armBend[an].value = -who.bounce.bend * armDrag[an];
+    }
+    var pull = [1 + who.bounce.stretch * Math.abs(armDrag[0]), 1 + who.bounce.stretch * Math.abs(armDrag[1])];
 
     // footsteps: one sound each time a foot comes down
     var stepSide = sL >= 0;
     if (stepSide !== sndStep) { sndStep = stepSide; if (A > 0.35 && legJ.w < 0.3 && jumpT < 0) { if (r > 0.5) SFX.stepRun(); else SFX.stepWalk(); } }
-    var landedNow = !(jumpT >= 0.22 && jumpT < 0.98);       // false only while airborne
+    var landedNow = !(jumpT >= JUMP.T0 && jumpT < JUMP.T0 + JUMP.TA);       // false only while airborne
     if (landedNow && !sndLanded) SFX.land();
     sndLanded = landedNow;
 
     // brushing: sweep the chosen row with small scrubbing circles, lift off, return, repeat
-    brushB += ((brushing ? 1 : 0) - brushB) * (1 - Math.exp(-dt * 6));
+    brushB += ((brushing && !(brushGo >= 0 && brushGo < 0.13) ? 1 : 0) - brushB) * (1 - Math.exp(-dt * 6));
     var bE = smooth(0.0, 1.0, brushB), scrub = t * 2 * Math.PI * 3.1, BM = BRUSH_MODES[brushMode];
     brush.visible = bE > 0.5;
     if (bE > 0.002) {
@@ -1643,7 +1715,7 @@
       brush.scale.setScalar(Math.max(0.001, BRUSH_SIZE * smooth(0.5, 0.95, bE)));
       fist.position.x = BM.L / BRUSH_SIZE;
     }
-    armMesh[1].scale.y = 1 + (BM.R / ARM_REACH - 1) * bE;      // stretch out to the planned reach, back to normal after
+    armMesh[1].scale.y = (1 + (BM.R / ARM_REACH - 1) * bE) * pull[1];   // stretch out to the planned reach, back to normal after
     // home screen, before the morning routine: every few seconds a big sleepy yawn
     if (screen === 'home' && !brushing && gait === 0 && jumpT < 0) {
       yawnClock -= dt;
@@ -1661,10 +1733,10 @@
           armStretch = Math.min(who.stretch, Math.max(0.7, bvA.length() / 0.72));
           qBrush.setFromUnitVectors(ARM_AXIS, bvA.normalize());
           arms[ai].quaternion.slerp(qBrush, armPose.on);
-        } else arms[ai].rotation.set(arms[ai].rotation.x * (1 - armPose.on) - armPose.a[ai] * armPose.on, 0, 0);
-        armMesh[ai].scale.y = (ai === 1 ? armMesh[1].scale.y : 1) * (1 + (armStretch - 1) * armPose.on);
+        } else arms[ai].rotation.set(arms[ai].rotation.x * (1 - armPose.on) - armPose.a[ai] * armPose.on, 0, arms[ai].rotation.z * (1 - armPose.on));
+        armMesh[ai].scale.y = (ai === 1 ? armMesh[1].scale.y : pull[0]) * (1 + (armStretch - 1) * armPose.on);
       }
-    } else armMesh[0].scale.y = 1;
+    } else armMesh[0].scale.y = pull[0];
     if (yawn > 0) { arms[0].rotation.x -= 2.7 * yawn; arms[1].rotation.x -= 2.35 * yawn; }   // arms stretch up overhead
     // his own moves take the arms over: straight up overhead for the tall stretch, out to the sides to carry the wave
     var armsOwn = smooth(0, 0.12, Math.max(Math.abs(rub.up), Math.abs(rub.out)));
@@ -1696,9 +1768,10 @@
 
     // travel: move forward at the gait's ground speed, waddle and lean; camera, light and floor follow
     monster.position.z += dt * A * A * (2 * STEP * W / Math.PI) * (1 + 0.3 * r);
-    monster.rotation.z = -0.035 * sL * A * (1 - 0.4 * r) + 0.014 * Math.sin(t * 46) * wince + 0.011 * Math.sin(t * 43) * rub.strain - 0.22 * rub.amp * Math.cos(rub.ph);
-    monster.rotation.y = -0.07 * cL * A * (1 + 0.5 * r) + extraYaw;
-    monster.rotation.x = (0.03 + 0.14 * r) * A - 0.09 * yawn;      // leaning back into the yawn
+    monster.rotation.z = -0.035 * Math.sin(phase - 0.15) * A * (1 - 0.4 * r) + 0.014 * Math.sin(t * 46) * wince + 0.011 * Math.sin(t * 43) * rub.strain - 0.22 * rub.amp * Math.cos(rub.ph);
+    monster.rotation.y = -0.07 * Math.cos(phase - 0.2) * A * (1 + 0.5 * r) + extraYaw;   // the body turns a touch after the legs, the arms after that
+    springTo(lean, (0.03 + 0.14 * r) * A - 0.14 * wind + 0.05 * away, 90, 7, dt);
+    monster.rotation.x = lean.x - 0.09 * yawn;                     // leaning back into the yawn
     var mz = monster.position.z;
     target.z = mz;
     key.position.z = 6 + mz; key.target.position.z = mz;
@@ -1708,7 +1781,10 @@
     // breathing + squash and stretch, keeping the feet planted while the body scales
     var br = Math.sin(t * 1.8);
     var pantB = runF * 0.6 * Math.sin(t * 2 * Math.PI * 1.7 + 0.6);
-    var sy = (1 + br * 0.012 * (1 - runF) - pantB * 0.006) * (1 - sqS) * (1 + 0.035 * yawn), sxz = (1 - br * 0.006 * (1 - runF) + pantB * 0.014) * (1 + sqS * 0.6);
+    // every step lands with a little squash (just after the foot comes down) and pulls out again at the top of the bob
+    var stepSq = (0.04 + 0.04 * r) * A * (1 - legJ.w) * Math.cos(2 * (phase - 0.45));
+    var tall = Math.max(0.4, 1 - squash.x - stepSq);    // what he loses in height he gains in width, exactly: his volume stays the same
+    var sy = (1 + br * 0.012 * (1 - runF) - pantB * 0.006) * tall * (1 + 0.035 * yawn), sxz = (1 - br * 0.006 * (1 - runF) + pantB * 0.014) / Math.sqrt(tall);
     // rubber: the body goes up with the legs (and flattens when the stretch snaps back past his own shape); a passing wave lifts him a little
     sy *= (1 + (rub.tall > 0 ? 0.2 : 0.45) * rub.tall) * (1 + 0.18 * rub.amp * Math.sin(rub.ph)); sxz *= 1 - (rub.tall > 0 ? 0.07 : 0.3) * rub.tall;
     walkU.uTall.value = Math.max(0, 1.25 * rub.tall + 0.02 * Math.sin(t * 39) * rub.strain);
@@ -1764,16 +1840,19 @@
     var lookUp = Math.min(1, Math.max(0, rub.up)), lookWave = Math.min(1, rub.amp / 0.15);
     gx = gx * (1 - lookUp) - 0.3 * lookUp;                      // up, where he is stretching to
     gy = gy * (1 - lookWave) + 0.42 * Math.sin(rub.ph + 0.5) * lookWave;   // and from side to side with the wave
-    var gasp = Math.min(1, Math.max(0, -3 * rub.tall));         // eyes pop wide as the stretch lets go
+    gx = gx * (1 - Math.abs(jLook)) - 0.3 * jLook;              // a jump: the eyes get there before the body does
+    gy = gy * (1 - Math.abs(eyeLead)) + 0.45 * eyeLead;         // and they go first into a turn
+    var gasp = Math.min(1, Math.max(0, -3 * rub.tall, jPop));   // eyes pop wide as the stretch lets go, and as he leaves the ground
     var kg = 1 - Math.exp(-dt * 16);
     blinkClock -= dt;
     if (blinkClock <= 0 && blinkP < 0) { blinkP = 0; SFX.blink(); }
     var blink = 0;
     if (blinkP >= 0) {
-      blinkP += dt / 0.2;
-      blink = blinkP < 0.4 ? smooth(0, 0.4, blinkP) : 1 - smooth(0.4, 1, blinkP);
+      blinkP += dt / 0.18;                                       // a blink snaps shut (about 60 ms) and opens more slowly (about 120)
+      blink = blinkP < 0.33 ? smooth(0, 0.33, blinkP) : 1 - smooth(0.33, 1, blinkP);
       if (blinkP >= 1) { blinkP = -1; blink = 0; blinkClock = Math.random() < 0.18 ? 0.1 : 1.6 + Math.random() * 3.4; }
     }
+    blink *= 1 - jPop;                                          // no blinking through the launch: that is when his eyes are at their widest
     // eye gags: every so often, at random, the pupils do something silly with a noise to match
     gagClock -= dt;
     if (gagClock <= 0 && gagT < 0 && wince < 0.05 && blinkP < 0 && yawn <= 0) {
@@ -1800,11 +1879,10 @@
         e.pivot.rotation.x = e.pivot.rotation.x * (1 - gagG) + gax * gagG;
         e.pivot.rotation.y = e.pivot.rotation.y * (1 - gagG) + gay * gagG;
       }
-      e.lid.rotation.x = -Math.PI / 2 + Math.max(e.rest * (1 - gasp), blink, 0.37 * frown, 0.86 * wince, 0.9 * eyeShut, 0.84 * yawn, 0.56 * rub.strain) * Math.PI;   // squeezed nearly shut in a wince
-      e.lid.rotation.z = e.s * 0.42 * Math.max(frown, wince, e.scowl) * (1 - blink);
+      e.lid.rotation.x = -Math.PI / 2 + Math.max(e.rest * (1 - gasp), blink, 0.37 * frown, 0.86 * wince, 0.9 * eyeShut, 0.84 * yawn, 0.56 * rub.strain, 0.66 * jSquint) * Math.PI;   // squeezed nearly shut in a wince
+      e.lid.rotation.z = e.s * 0.42 * Math.max(frown, wince, e.scowl, 0.8 * jSquint) * (1 - blink);
+      e.pupil.scale.set(1.185 * (1 - 0.22 * gasp), 1.185 * (1 - 0.22 * gasp), 0.52);   // wide-eyed: more white around a smaller pupil
     });
-
-    renderer.render(scene, camera);
   }
 
   // ====================== The app: guided two-minute brushing ======================
@@ -2259,19 +2337,20 @@
     dressIn += ((dressWanted ? 1 : 0) - dressIn) * (1 - Math.exp(-dt * 5));
     stool.visible = dressIn > 0.01;
     stool.position.set(STOOL.x, -2.2 * (1 - smooth(0, 1, dressIn)), monster.position.z + STOOL.z);
-    if (!CL) return;
+    if (!CL) { eyeLead = 0; return; }
     var idx = DRESS_ORDER.indexOf(dressPhase), k = 1 - Math.exp(-dt * 7);
     if (!dressWanted) {                    // away from the dressing scene: finished clothes stay on, a half-done outfit is put away
-      extraYaw = 0;
+      extraYaw = 0; eyeLead = 0;
       if (idx !== 5) { CL.shirt.m.visible = CL.shorts.m.visible = CL.sockR.m.visible = CL.sockL.m.visible = false; CL.sleeves[0].visible = CL.sleeves[1].visible = false; }
       return;
     }
     if (run) dressT += dt;
     var tt = dressT, DUR = [5, 10, 9, 9, 7, 5][idx], u = Math.min(1, tt / DUR);
-    var hop = monster.position.y + FOOT_Y;             // how far he is off the ground: things on the stool or floor must not hop with him
-    var sy0 = STOOL.top + FOOT_Y + 0.06 - hop;         // stool top in body space
-    var armOn = 0, aL = 0, aR = 0, slv = [idx > 1 ? 1 : 0, idx > 1 ? 1 : 0], cue = 0, yaw = 0;
-    function onStool(o, level, s) { place(o, STOOL.x, sy0 + level * 0.075, STOOL.z, s, s * 0.32, s); }
+    var hop = monster.position.y + FOOT_Y;             // how far he is off the ground: things on the stool or floor must not hop with him,
+    var ms = monster.scale;                            // nor slide and swell when he squashes: body space is undone for them, scale and all
+    var sy0 = (STOOL.top + FOOT_Y + 0.06 - hop) / ms.y;   // stool top in body space
+    var armOn = 0, aL = 0, aR = 0, slv = [idx > 1 ? 1 : 0, idx > 1 ? 1 : 0], cue = 0, yaw = 0, lead = 0;
+    function onStool(o, level, s) { place(o, STOOL.x / ms.x, sy0 + level * 0.075 / ms.y, STOOL.z / ms.z, s / ms.x, s * 0.32 / ms.y, s / ms.z); }
     function worn(o) { place(o, o.c[0], o.c[1], o.c[2], 1, 1, 1); }
 
     // T-shirt: up from the stool, over the head with both arms raised, slide down, arms out through the sleeves
@@ -2290,19 +2369,21 @@
     // shorts: down to the floor, he hops into them, then pulls them up
     if (idx < 2) onStool(CL.shorts, 1, 0.42); else if (idx > 2) worn(CL.shorts);
     else {
-      var p = CL.shorts, FLOOR = -1.42 - hop;
+      var p = CL.shorts, FLOOR = (-1.42 - hop) / ms.y;
       if (u < 0.22) { var g3 = smooth(0.02, 0.22, u); place(p, mix(STOOL.x, 0, g3), mix(sy0 + 0.08, FLOOR, g3) + 0.5 * Math.sin(Math.PI * g3), mix(STOOL.z, 0, g3), mix(0.42, 1.2, g3), mix(0.14, 0.4, g3), mix(0.42, 1.2, g3)); }
-      else if (u < 0.5) place(p, 0, FLOOR, 0, 1.2, 0.4, 1.2);
+      else if (u < 0.5) place(p, 0, FLOOR, 0, 1.2, 0.4 / ms.y, 1.2);
       else if (u < 0.8) { var g4 = smooth(0.5, 0.8, u), s4 = mix(1.2, 1, g4); place(p, 0, mix(FLOOR, p.c[1], g4), 0, s4, mix(0.4, 1, g4), s4, 0.12 * Math.sin(tt * 11) * (1 - g4)); }
       else worn(p);
-      armOn = u > 0.42 && u < 0.88 ? 1 : 0; aL = aR = 0.55;
+      armOn = u > 0.42 && u < 0.88 ? 1 : 0;
+      var tug = 0.09 * smooth(0.5, 0.56, u) * (1 - smooth(0.74, 0.8, u));   // pulling them up: one hand tugs, then the other, and never quite alike
+      aL = 0.5 + tug * Math.sin(tt * 11 + 1.4); aR = 0.58 + tug * Math.sin(tt * 11);
       cue = u < 0.02 ? 0 : u < 0.24 ? 1 : u < 0.5 ? 2 : 3;
       if (cue !== dressCue && run) { if (cue === 1) DRSFX.whoosh(); else if (cue === 2) jump(); else DRSFX.zip(); }
     }
     // socks: one, then the other, each flies over and pops onto its foot
     [[CL.sockR, 0.05, 0.38], [CL.sockL, 0.45, 0.78]].forEach(function (q, qi) {
       var so = q[0];
-      if (idx < 3) { place(so, STOOL.x + (qi ? -0.2 : 0.2), sy0, STOOL.z + 0.05, 0.8, 0.45, 0.8); return; }
+      if (idx < 3) { place(so, (STOOL.x + (qi ? -0.2 : 0.2)) / ms.x, sy0, (STOOL.z + 0.05) / ms.z, 0.8 / ms.x, 0.45 / ms.y, 0.8 / ms.z); return; }
       if (idx > 3) { worn(so); return; }
       var g5 = smooth(q[1], q[2], u), s5 = mix(0.8, 1, g5) * (1 + 0.3 * Math.sin(Math.PI * smooth(0.75, 1, g5)));
       if (g5 >= 1) worn(so);
@@ -2312,11 +2393,13 @@
     // the twirl
     if (idx === 4) {
       yaw = Math.PI * 2 * smooth(0.1, 0.68, u); armOn = u > 0.05 && u < 0.97 ? 1 : 0;
-      aL = aR = 0.9 * smooth(0.05, 0.2, u) * (1 - smooth(0.6, 0.7, u)) + 2.7 * smooth(0.7, 0.8, u) * (1 - smooth(0.9, 1, u));
+      lead = smooth(0.065, 0.09, u) * (1 - smooth(0.14, 0.3, u));      // the eyes set off first, the body turns after them
+      var twirlArm = function (w) { return 0.9 * smooth(0.05, 0.2, w) * (1 - smooth(0.6, 0.7, w)) + 2.7 * smooth(0.7, 0.8, w) * (1 - smooth(0.9, 1, w)); };
+      aR = twirlArm(u); aL = 0.9 * twirlArm(u - 0.018);                // the left arm a few frames behind, and not quite so far
       cue = u < 0.7 ? 0 : 1; if (cue !== dressCue && cue === 1 && run) DRSFX.tada();
     }
     dressCue = cue;
-    extraYaw = yaw;
+    extraYaw = yaw; eyeLead = lead;
     armPose.on += (armOn - armPose.on) * k; if (armOn) { armPose.a[0] = aL; armPose.a[1] = aR; armPose.s[0] = armPose.s[1] = 1; armPose.t[0] = armPose.t[1] = null; }
     for (var si = 0; si < 2; si++) { var sv = Math.max(0.001, slv[si]); CL.sleeves[si].visible = slv[si] > 0.01; CL.sleeves[si].scale.set(sv * who.sleeve[3], sv, sv); }
   }
@@ -2387,7 +2470,8 @@
     var idx = WASH_ORDER.indexOf(washPhase), tt = washT, DUR = [5, 8, 9, 9, 9, 5][idx], u = Math.min(1, tt / DUR), k = 1 - Math.exp(-dt * 9);
     var tL = null, tR = null, armOn = 0, shut = 0, cue = 0, water = idx >= 1 && idx <= 3 ? 1 : 0;
     var TAP = [-0.8, SBY + 0.42, SINK.z], REST = [1.25, SBY - 0.32, SINK.z - 0.05];
-    REST[1] = (REST[1] - FOOT_Y - monster.position.y) / monster.scale.y;   // the towel lies on the washstand: it does not go up with him when he jumps or stretches
+    REST[0] /= monster.scale.x; REST[2] /= monster.scale.z;
+    REST[1] = (REST[1] - FOOT_Y - monster.position.y) / monster.scale.y;   // the towel lies on the washstand: it does not go up with him when he jumps or stretches, nor slide when he squashes
     var tw = REST.slice(), twTilt = 0;
     function scoopAndSplash(cyc) {         // one cycle: dip both hands in the water, lift them, splash
       var c = cyc % 1, WX = 0.3, FX = 0.6, g;
@@ -2456,7 +2540,7 @@
       var sc = o.r * o.s * (1 + 0.08 * Math.sin(tt * 5 + i));
       o.m.scale.set(sc, sc, sc * 0.8);
     });
-    towel.position.set(tw[0], tw[1], tw[2]); towel.rotation.z = twTilt;
+    towel.position.set(tw[0], tw[1], tw[2]); towel.rotation.z = twTilt; towel.scale.set(1 / monster.scale.x, 1 / monster.scale.y, 1 / monster.scale.z);
   }
 
   // ====================== Combing his hair ======================
