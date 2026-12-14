@@ -4,6 +4,8 @@ A morning-routine companion for kids. A friendly 3D monster shows how to brush t
 
 While a job is running the screen is kept on, and if the phone is locked or another app comes up, the job pauses and waits for "Keep going".
 
+If the sound misbehaves on some phone, open the app with `?voicelog` at the end of the address: it then shows, on screen, a running log of what the speech, the audio and the screen lock are doing, ready for a screenshot.
+
 **Open the app:** https://kirilyukvv.github.io/Homie/
 
 It is a single static page (`index.html`) with three.js r128 bundled in `vendor/` — no build step. To run locally, serve the folder with any static server, e.g. `python3 -m http.server`.
