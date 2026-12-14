@@ -1176,7 +1176,7 @@
     try {
       if (!vlogEl) { vlogEl = document.createElement('pre'); vlogEl.id = 'voicelog'; document.body.appendChild(vlogEl); }
       vlogRows.push(((Date.now() - vlogT0) / 1000).toFixed(1) + ' ' + msg);
-      if (vlogRows.length > 22) vlogRows.splice(1, vlogRows.length - 22);
+      if (vlogRows.length > 26) vlogRows.splice(1, vlogRows.length - 26);
       vlogEl.textContent = vlogRows.join('\n');
     } catch (e) {}
   }
@@ -1278,15 +1278,27 @@
       awakeFilm();
     } catch (e) {}
   }
-  ['touchend', 'pointerdown', 'click'].forEach(function (ev) { document.addEventListener(ev, function () { if (soundOn) keepAlive(true); if (awake.want) stayAwake(true); }, { passive: true }); });
+  ['touchend', 'pointerdown', 'click'].forEach(function (ev) { document.addEventListener(ev, function () { if (soundOn && !voiceBusy()) keepAlive(true); if (awake.want) stayAwake(true); }, { passive: true }); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) keepAlive(false); else if (soundOn && keep) keepAlive(true); });
   function audioOk() {
     if (!ac || !soundOn || filming) return false;
     if (ac.state === 'running') { acRan = true; return true; }
-    try { var rp = ac.resume(); if (rp && rp.catch) rp.catch(function () {}); } catch (e) {}
+    // Not running, so it is asked to. But not while a line is being said: some iPhones (seen on iOS 27.2.1, in
+    // Safari opened from a link in Telegram) hand the sound to the spoken voice and stop ours while the line
+    // lasts. Asking for ours back at once, as we used to on every frame, takes the sound from the voice
+    // instead, and the line stops dead after two words. So the audio is left asleep until the line is over
+    // (see audioWake).
+    if (!voiceBusy()) try { var rp = ac.resume(); if (rp && rp.catch) rp.catch(function () {}); } catch (e) {}
     // Before its first run, sounds may queue up for the moment it starts. After that a stalled context (the
-    // phone slept, a call came in) is given nothing: it would all burst out together when it wakes.
+    // phone slept, a call came in, a line is being said) is given nothing: it would all burst out together
+    // when it wakes.
     return !acRan;
+  }
+  function audioWake() {                   // a line is over: our own sound may have been taken away for it, and is wanted back
+    if (soundOn && keep && !document.hidden) keepAlive(true);
+  }
+  function audioSleep() {                  // our own sound steps aside for a line (only where the two have proved unable to share)
+    try { if (keep) keep.pause(); if (ac && ac.state === 'running') ac.suspend(); } catch (e) {}
   }
   function env(g, t0, dur, vol) {
     g.gain.setValueAtTime(0.0001, t0);
@@ -2073,28 +2085,37 @@
   // same breath as a cancel can be dropped, or cut off); after a real cancel the next line waits a moment; the
   // line being said is kept hold of until it is over (let go of, its end is never heard of); and speech left
   // paused by a phone call or the like is set going again.
-  var spoken = 0, saying = null, sayTimer = 0, hushedAt = -1e9, VOICE_GAP = 250;
+  // And where the phone gives the sound to the voice and takes ours away (see audioOk), ours is left alone
+  // until the line is over. A line that stops dead all the same is picked up once more from the word it
+  // reached, and from then on (voiceAlone) our own sound steps aside before each line instead of being pushed.
+  var spoken = 0, saying = null, sayTimer = 0, hushedAt = -1e9, VOICE_GAP = 250, voiceAlone = false;
   function voiceState() {                  // for the log: what the browser's speech says of itself
     try { var ss = window.speechSynthesis; return (ss.speaking ? 'S' : '-') + (ss.pending ? 'Q' : '-') + (ss.paused ? 'P' : '-'); } catch (e) { return '?'; }
   }
-  function hush() {
-    spoken++; if (sayTimer) { clearTimeout(sayTimer); sayTimer = 0; }
+  function voiceBusy() {                   // a line is being said, or about to be, and has not stopped dead
+    var me = saying;
+    return !!sayTimer || !!(me && !me.dead && Date.now() - me.at < me.ms);
+  }
+  function quiet() {                       // stop whatever is being said
+    if (sayTimer) { clearTimeout(sayTimer); sayTimer = 0; }
     var was = saying; saying = null;
     try {
       var ss = window.speechSynthesis;
       if (ss && (was || ss.speaking || ss.pending)) { vlog('hush ' + voiceState()); ss.cancel(); hushedAt = Date.now(); }
     } catch (e) {}
   }
+  function hush() { spoken++; quiet(); }   // ...and nothing that was waiting on it follows
   function speak(text) {
     if (!soundOn || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     hush();
     var mine = spoken, wait = hushedAt + VOICE_GAP - Date.now();
-    if (wait > 0) sayTimer = setTimeout(function () { sayTimer = 0; if (mine === spoken) utter(text, mine); }, wait);
-    else utter(text, mine);                // nothing to wait for: said at once, inside the tap that asked for it
+    if (voiceAlone) { audioSleep(); wait = Math.max(wait, 300); }   // our own sound steps aside first, and is given a moment to go
+    if (wait > 0) sayTimer = setTimeout(function () { sayTimer = 0; if (mine === spoken) utter(text, mine, 0, 0); }, wait);
+    else utter(text, mine, 0, 0);          // nothing to wait for: said at once, inside the tap that asked for it
   }
-  function utter(text, mine) {
+  function utter(text, mine, from, tries) {   // from: where in the line to start (0, unless it is being picked up again)
     try {
-      var ss = window.speechSynthesis, u = new SpeechSynthesisUtterance(text), vs = ss.getVoices() || [], pick = null, best = -1e9;
+      var ss = window.speechSynthesis, part = from ? text.slice(from) : text, u = new SpeechSynthesisUtterance(part), vs = ss.getVoices() || [], pick = null, best = -1e9;
       u.lang = lang === 'ru' ? 'ru-RU' : 'en-US';
       // choose the most natural voice for the language: computers ship joke and robot voices (Albert, Zarvox, Bells...)
       // next to the good ones, so the first match is often a bad one
@@ -2112,22 +2133,42 @@
       }
       if (pick) u.voice = pick;
       u.pitch = who.voice.pitch; u.rate = who.voice.rate || 0.95; u.volume = 1;
-      // me.ms: longer than the line can take. A line whose end is never heard of counts as over by then.
-      var me = saying = { u: u, at: Date.now(), ms: 3000 + text.length * 110, pos: 0 }, wheezy = !!who.voice.w;
-      var over = function (how) { vlog(how + ' ' + ((Date.now() - me.at) / 1000).toFixed(1) + 's at ' + me.pos + '/' + text.length + ' ' + voiceState()); if (saying === me) saying = null; };
+      // me.ms: longer than the line can take; a line whose end is never heard of counts as over by then.
+      // me.pos: the word it has reached; me.beat: when it last gave a sign of life.
+      var me = saying = { u: u, text: text, mine: mine, tries: tries, at: Date.now(), beat: Date.now(), ms: 3000 + part.length * 110, pos: from, words: 0, dead: false }, wheezy = !!who.voice.w;
+      var over = function (how) {
+        vlog(how + ' ' + ((Date.now() - me.at) / 1000).toFixed(1) + 's at ' + me.pos + '/' + text.length + ' ' + voiceState());
+        if (saying === me) { saying = null; audioWake(); }
+      };
+      u.onstart = function () { me.beat = Date.now(); vlog('start +' + (me.beat - me.at) + 'ms'); };
+      u.onboundary = function (e) { me.beat = Date.now(); if (e.name !== 'sentence') me.words++; me.pos = from + (e.charIndex || 0); };
       u.onend = function () { over('end'); if (wheezy && mine === spoken && !paused) zfx('phew'); };
       u.onerror = function (e) { over('error ' + (e && e.error)); };
       if (VLOG) {
-        vlog('say "' + text.slice(0, 14) + '" ' + text.length + ' ' + (pick ? pick.name + ' ' + pick.lang + (pick.localService ? '' : ' net') : 'no voice of ' + vs.length) + ' ' + voiceState());
-        u.onstart = function () { vlog('start +' + (Date.now() - me.at) + 'ms'); };
-        u.onboundary = function (e) { me.pos = e.charIndex; };
+        vlog((from ? 'again from ' + from + ' "' : 'say "') + part.slice(0, 14) + '" ' + part.length + ' ' + (pick ? pick.name + ' ' + pick.lang + (pick.localService ? '' : ' net') : 'no voice of ' + vs.length) + ' ' + voiceState());
         u.onpause = function () { vlog('paused'); }; u.onresume = function () { vlog('resumed'); };
         setTimeout(function () { if (saying === me) vlog('..2s at ' + me.pos + ' ' + voiceState() + ' audio ' + (ac && ac.state) + (awake.film ? ' film ' + (awake.film.paused ? 'off' : 'on') : '') + (keep ? ' hum ' + (keep.paused ? 'off' : 'on') : '')); }, 2000);
       }
-      if (wheezy) zfx('gasp');
+      if (wheezy && !from && !voiceAlone) zfx('gasp');
       if (ss.paused) ss.resume();
       ss.speak(u);
     } catch (e) { saying = null; }
+  }
+  // Every frame: has the line being said stopped dead? An iPhone names each word as it comes to it, so a line
+  // that has named some and then, for seconds, neither names another nor comes to its end has been cut off
+  // under us. It is cleared away, so that our own sound may come back, and picked up once from where it stopped.
+  // (Only on iPhones: elsewhere the words may be named in other ways, and a healthy line must never be cut.)
+  var watchedAt = 0;
+  function voiceWatch() {
+    var me = saying, now = Date.now(), away = now - watchedAt; watchedAt = now;
+    if (!me || me.dead || !APPLE_TOUCH) return;
+    if (away > 1000) me.beat += away;      // we were held up ourselves (page hidden, frames stalled): the line is not judged by that
+    if (me.words < 1 || now - me.beat < 3500) return;
+    me.dead = true; voiceAlone = true; vlog('stopped dead at ' + me.pos + '/' + me.text.length + ' ' + voiceState() + ' audio ' + (ac && ac.state));
+    var again = me.tries < 1 && me.text.length - me.pos > 12 && me.mine === spoken && soundOn && !paused && !document.hidden;
+    quiet();
+    if (again) { audioSleep(); sayTimer = setTimeout(function () { sayTimer = 0; if (me.mine === spoken) utter(me.text, me.mine, me.pos, me.tries + 1); }, VOICE_GAP * 2); }
+    else audioWake();
   }
   function say(text) { $('caption').textContent = text; speak(text); }
   function named(text) { return text.replace(/\{name\}/g, T[lang].name[who.id]); }   // the words are the same for both monsters, bar the name
@@ -2185,7 +2226,8 @@
     if (typeof which === 'string') task = which;
     STEPS = TASKS[task]; TOTAL = STEPS.reduce(function (a, st) { return a + st.dur; }, 0);
     stepI = 0; stepT = 0;                  // the last job may have had more steps than this one: never carry its step number over
-    audioInit(); paused = false; partyT = -1; musT = 0; musN = 0; sillyT = 6; zfx('select');
+    audioInit(); if (soundOn) keepAlive(true);   // our own sound first, the voice after it: the other way round, starting ours cuts the voice off
+    paused = false; partyT = -1; musT = 0; musN = 0; sillyT = 6; zfx('select');
     stayAwake(true);                       // the screen stays on until the job and its celebration are over
     if (task === 'teeth') resetGerms();    // a fresh crowd of germs to scrub away
     else if (task === 'bed') { bedPhase = 'bedPrep'; bedT = 0; }
@@ -2839,6 +2881,7 @@
     }
   }
   function appTick(dt) {
+    voiceWatch();
     if (awake.want && !((screen === 'session' && !paused) || partyT >= 0)) stayAwake(false);   // nothing to watch any more: the phone may sleep again
     if (partyT >= 0) {                     // celebration: three happy jumps (the middle one is a move of his own, if he has any)
       var before = partyT; partyT += dt;
